@@ -1,0 +1,188 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.Rendering;
+
+namespace Soul
+{
+    public sealed class CourseGame : MonoBehaviour
+    {
+        const string SaveKey = "controls.v1";
+        public Trial Game { get; private set; }
+        public Camera View { get; private set; }
+        Parts parts;
+        Runner runner;
+        Material sky;
+        CourseHud hud;
+        float clock;
+        bool ignoreDelta;
+
+        void Awake()
+        {
+            var tune = new Tuning(Resources.Load<TextAsset>("Movement").text);
+            Game = new Trial(tune, Controls.Parse(PlayerPrefs.GetString(SaveKey, "")));
+            hud = new CourseHud(Game);
+            parts = new Parts();
+            Harbor.Build(parts, transform);
+            runner = new Runner(parts, transform);
+            SetUpView();
+            RefreshView();
+            Capture();
+        }
+
+        void SetUpView()
+        {
+            View = new GameObject("Shoulder camera").AddComponent<Camera>();
+            View.transform.SetParent(transform, false);
+            View.tag = "MainCamera";
+            View.fieldOfView = (float)Game.Tune.FieldOfView;
+            View.nearClipPlane = .04f;
+            View.farClipPlane = 350;
+            View.renderingPath = RenderingPath.Forward;
+            View.allowHDR = false;
+            sky = new Material(Resources.Load<Shader>("HarborSky"));
+            RenderSettings.skybox = sky;
+            var sun = new GameObject("Daylight").AddComponent<Light>();
+            sun.transform.SetParent(transform, false);
+            sun.type = LightType.Directional;
+            sun.transform.rotation = Quaternion.Euler(42, 143, 0);
+            sun.shadows = LightShadows.Soft;
+            sun.shadowBias = .023f;
+            sun.shadowNormalBias = .24f;
+            sun.shadowResolution = LightShadowResolution.High;
+            RenderSettings.sun = sun;
+            QualitySettings.shadows = ShadowQuality.All;
+            QualitySettings.shadowDistance = 68;
+            QualitySettings.antiAliasing = 4;
+            Application.targetFrameRate = 120;
+        }
+
+        void RefreshView()
+        {
+            Motor m = Game.Player;
+            View.transform.SetPositionAndRotation(Parts.Point(m.CameraPosition()),
+                Quaternion.LookRotation(Parts.Point(m.Sight)));
+            runner.Pose(m, clock, View.transform.position);
+        }
+
+        void Capture()
+        {
+            if (Application.isBatchMode) return;
+            Cursor.lockState = Game.Paused ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = Game.Paused;
+            ignoreDelta = true;
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            if (Game == null || Application.isBatchMode) return;
+            if (!focus)
+            {
+                Game.Pause(true);
+                hud.CancelBinding();
+            }
+            Capture();
+        }
+
+        static void Save(Controls controls)
+        {
+            PlayerPrefs.SetString(SaveKey, controls.Serialize());
+            PlayerPrefs.Save();
+        }
+
+        void Press(string key)
+        {
+            bool wasPaused = Game.Paused;
+            if (hud.Waiting)
+            {
+                hud.Rebind(key);
+                Save(Game.Bindings);
+            }
+            else if (Game.Paused && key == "Mouse1")
+            {
+                // A left-click menu binding must not prevent clicks on the settings.
+                hud.Click();
+                Save(Game.Bindings);
+            }
+            else if (key == Game.Bindings[Command.Menu])
+                Game.Pause(!Game.Paused);
+            else if (!Game.Paused)
+                Game.Keyboard.Press(key, Game.Bindings);
+            if (wasPaused != Game.Paused) Capture();
+        }
+
+        public static string KeyName(Key key)
+        {
+            switch (key)
+            {
+                case Key.LeftArrow: return "Left";
+                case Key.RightArrow: return "Right";
+                case Key.UpArrow: return "Up";
+                case Key.DownArrow: return "Down";
+                case Key.Backspace: return "Back";
+                default:
+                    string name = key.ToString();
+                    return name.StartsWith("Digit") ? "D" + name.Substring(5) : name;
+            }
+        }
+
+        void ReadButton(ButtonControl button, string key)
+        {
+            if (button.wasPressedThisFrame) Press(key);
+            if (button.wasReleasedThisFrame) Game.Keyboard.Release(key);
+        }
+
+        void Update()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                foreach (var k in keyboard.allKeys)
+                {
+                    if (!k.wasPressedThisFrame && !k.wasReleasedThisFrame) continue;
+                    string name = KeyName(k.keyCode);
+                    if (Controls.Supported(name)) ReadButton(k, name);
+                }
+            }
+            var mouse = Mouse.current;
+            if (mouse != null)
+            {
+                ReadButton(mouse.leftButton, "Mouse1");
+                ReadButton(mouse.rightButton, "Mouse2");
+                ReadButton(mouse.middleButton, "Mouse3");
+                ReadButton(mouse.backButton, "Mouse4");
+                ReadButton(mouse.forwardButton, "Mouse5");
+                if (!Game.Paused && !ignoreDelta)
+                {
+                    Vector2 delta = mouse.delta.ReadValue();
+                    Game.Player.Look(delta.x, -delta.y, Game.Bindings.Sensitivity);
+                }
+                ignoreDelta = false;
+            }
+            if (!Game.Paused)
+            {
+                Game.Advance(Time.deltaTime);
+                clock += Time.deltaTime;
+                RefreshView();
+            }
+        }
+
+        void OnGUI()
+        {
+            if (Event.current.type == EventType.Repaint && Game != null)
+                hud.Draw();
+        }
+
+        void OnDestroy()
+        {
+            if (parts != null) parts.Dispose();
+            if (sky != null) Destroy(sky);
+            if (hud != null) hud.Dispose();
+            if (!Application.isBatchMode)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+        }
+    }
+}

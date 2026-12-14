@@ -1,0 +1,5 @@
+{
+  "name": "Soul.Core",
+  "rootNamespace": "Soul",
+  "noEngineReferences": true
+}

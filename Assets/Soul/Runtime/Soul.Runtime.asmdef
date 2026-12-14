@@ -1,0 +1,5 @@
+{
+  "name": "Soul.Runtime",
+  "rootNamespace": "Soul",
+  "references": ["Soul.Core", "Unity.InputSystem"]
+}

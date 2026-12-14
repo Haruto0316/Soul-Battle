@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 28
+  productGUID: 498ca00f366b427085956a44b029b963
+  companyName: SoulGame
+  productName: Soul Course
+  defaultScreenWidth: 1280
+  defaultScreenHeight: 720
+  fullScreenMode: 3
+  defaultIsNativeResolution: 0
+  resizableWindow: 1
+  runInBackground: 0
+  visibleInBackground: 1
+  activeInputHandler: 1
+  applicationIdentifier:
+    Standalone: game.soul.course
+  bundleVersion: 0.1.0

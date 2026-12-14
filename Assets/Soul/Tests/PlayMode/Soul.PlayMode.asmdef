@@ -1,0 +1,11 @@
+{
+  "name": "Soul.PlayMode",
+  "references": [
+    "Soul.Core",
+    "Soul.Runtime",
+    "Unity.InputSystem",
+    "UnityEngine.TestRunner"
+  ],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}
