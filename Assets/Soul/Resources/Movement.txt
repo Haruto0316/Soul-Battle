@@ -1,0 +1,8 @@
+# Provisional values. Units: metres, seconds and degrees.
+walk=5.2
+dash=9.4
+crouch=2.8
+jump=1.55
+gravity=24
+cameraDistance=3.55
+fieldOfView=63

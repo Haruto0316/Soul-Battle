@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+
+namespace Soul
+{
+    public static class Course
+    {
+        public const double Hurdle = 9, Tunnel = 20, Finish = 35;
+        public static readonly V Spawn = new V(0, 0, 0);
+        public static readonly Block[] Solids = Create();
+
+        static Block[] Create()
+        {
+            var blocks = new List<Block>();
+            blocks.Add(new Block(new V(0, -0.5, 19), new V(30, 1, 54), 0x8ba3b5));
+            foreach (int side in new[] { -1, 1 })
+            {
+                blocks.Add(new Block(new V(side * 14.6, 0.6, 19), new V(0.8, 1.2, 54), 0xc8d9df));
+                blocks.Add(new Block(new V(0, 0.6, 19 + side * 26.6), new V(30, 1.2, 0.8), 0xc8d9df));
+                // Side lanes give room for turning and testing different jump heights.
+                blocks.Add(new Block(new V(side * 10, 0.33, 6), new V(4, 0.66, 4), 0xe1e8e4));
+                blocks.Add(new Block(new V(side * 10, 0.75, 10), new V(4, 1.5, 4), 0x477192));
+                blocks.Add(new Block(new V(side * 10, 1.25, 14), new V(4, 2.5, 4), 0xd9e7ea));
+                blocks.Add(new Block(new V(side * 10, 1.7, 28), new V(5, 3.4, 10), 0x33526c));
+                blocks.Add(new Block(new V(side * 3.7, 0.62, Tunnel), new V(0.6, 1.24, 5), 0x324962));
+                blocks.Add(new Block(new V(side * 3.8, 2.8, Finish), new V(0.6, 5.6, 1.2), 0x214269));
+            }
+            blocks.Add(new Block(new V(0, 0.46, Hurdle), new V(8, 0.92, 0.72), 0xf86334));
+            blocks.Add(new Block(new V(0, 1.97, Tunnel), new V(8, 1.46, 5), 0x22547b));
+            blocks.Add(new Block(new V(0, 5.35, Finish), new V(8.2, 0.5, 1.2), 0xff6133));
+            return blocks.ToArray();
+        }
+    }
+
+    public sealed class Trial
+    {
+        public readonly Tuning Tune;
+        public readonly KeyboardState Keyboard = new KeyboardState();
+        public Controls Bindings;
+        public Motor Player { get; private set; }
+        public int Stage { get; private set; }
+        public double Time { get; private set; }
+        public bool Paused { get; private set; }
+        public bool Complete { get { return Stage == 3; } }
+        double accumulator;
+        bool started;
+
+        public Trial(Tuning tune, Controls bindings)
+        {
+            Tune = tune;
+            Bindings = bindings;
+            Reset();
+        }
+
+        public void Reset()
+        {
+            Player = new Motor(Tune, Course.Solids, Course.Spawn);
+            started = false;
+            Stage = 0;
+            Time = 0;
+            Pause(false);
+        }
+
+        public void Pause(bool paused)
+        {
+            Paused = paused;
+            Keyboard.Clear();
+            accumulator = 0;
+        }
+
+        public void Advance(double seconds)
+        {
+            if (Paused) return;
+            accumulator += Math.Min(seconds, 0.1);
+            while (accumulator + 1e-10 >= Motor.Step)
+            {
+                accumulator -= Motor.Step;
+                Player.Tick(Keyboard.Consume(Bindings));
+                if (Player.Position.Y < -5) { Reset(); return; }
+                if (!started && (Player.Speed > 0 || !Player.Grounded)) started = true;
+                if (started && !Complete) Time += Motor.Step;
+                CheckMovement();
+            }
+        }
+
+        void CheckMovement()
+        {
+            var p = Player.Position;
+            if (Math.Abs(p.X) > 3.35) return;
+            if (Stage == 0 && Math.Abs(p.Z - Course.Hurdle) < 0.36 && p.Y >= 0.92)
+                Stage = 1;
+            else if (Stage == 1 && Math.Abs(p.Z - Course.Tunnel) < 0.25 && Player.Low)
+                Stage = 2;
+            else if (Stage == 2 && Math.Abs(p.Z - Course.Finish) < 0.4 && Player.Running && Player.Speed > 0)
+                Stage = 3;
+        }
+    }
+}
