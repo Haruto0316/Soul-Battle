@@ -14,8 +14,8 @@ Windows PC の固定 TPS で、個々の操作、魂の使い方、左右の装�
 | --- | --- |
 | クライアント | Windows x64、[Unity 6.3 LTS](https://unity.com/releases/unity-6/support)、C#。キーボードとマウスを扱う。小規模な検証コースは標準レンダラーで動かす。 |
 | シミュレーション | 描画から独立した C#。入力を受け取り、一定刻みで位置・接地・姿勢を更新する。エンジン内の入力や時刻を直接参照しない。 |
-| 通信候補 | Phase 2 で Netcode for GameObjects と Unity Transport を評価する。ローカルの複数クライアントから試し、Relay、専用サーバー、クラウドの順に検討する。 |
-| 運用候補 | 認証、ロビー、音声はそれぞれ交換できるように分離する。Unity Authentication、Multiplayer Services、Vivox は候補。各採用前に互換性、利用条件、料金を再確認する。 |
+| 通信 | Phase 2 は Unity Transport 2.7.5 を直接利用。C# で計算する全員の状態をまとめて送れるため、個々の GameObject に同期処理を持たせる必要がない。 |
+| オンライン接続 | [Multiplayer Services](https://docs.unity.com/en-us/mps-sdk/migration-path) 2.5.1 と Unity Authentication 3.9.1。インターネット接続時のみ匿名認証と [Relay](https://docs.unity.com/relay/integration) を使う。専用サーバー、ロビー、音声、永続アカウントの選定は後続フェーズで行う。 |
 | 素材 | 検証用形状はコードで自作する。既存作品の登場人物・素材を使用しない。追加素材の出典、許諾範囲、表記義務を記録する。 |
 
 Unity の利用には[ライセンス条件](https://unity.com/pages/license-compliance)の確認が必要。Personal の適用可否は直近 12 か月の財務状況や受託関係等に依存する。[公式の利用プラン](https://unity.com/products)と[Hub のライセンス管理手順](https://docs.unity.com/en-us/hub/manage-license)を参照。開発者の承認を得るまで有料契約はしない。
@@ -25,13 +25,22 @@ Unity の利用には[ライセンス条件](https://unity.com/pages/license-com
 | 配置 | 責務 |
 | --- | --- |
 | Assets/Soul/Core | 入力の意味、移動・衝突、カメラ計算、設定の検証。Unity に依存しない |
-| Assets/Soul/Runtime | Unity の入力、視点、3D 描画、設定メニューを接続 |
+| Assets/Soul/Runtime | Unity の入力、視点、3D 描画、設定メニュー、ルーム制御と通信 |
 | Assets/Soul/Resources | 暫定のゲーム設定 |
 | Assets/Soul/Scenes | 起動シーン |
 | Assets/Soul/Tests | Unity 上の結合テスト |
 | Packages、ProjectSettings | 依存関係、エディターの版、ビルド対象 |
 | Tools | 操作の回帰試験と開発用ツール |
 | docs | 設計、ロードマップ、テスト計画、変更履歴 |
+
+## Phase 2 のルーム
+
+- `RoomSession` は一度に 1 ルームを管理する。ローカルは IPv4 ループバックと 6 桁のランダムコードを使う。Relay はホストが中継先を確保し、参加者が同じコードで DTLS 接続する。ホスト終了時は解散する。再参加は新規の入室として扱う。
+- 接続時にプロトコルの版とコードを照合し、接続ごとに席を割り当てる。ホストを含む上限は 12 席。席番号はルーム内の表示用で、永続的な本人確認には使わない。
+- `RoomWire` の操作パケットは 18 バイト。方向、姿勢、視点などの範囲を検査し、連番が進まない入力を破棄する。ジャンプと再スタートの回数を繰り返し送り、重複実行を防ぐ。入力が途絶えた席は操作なしに戻す。
+- ホストが 120 Hz で各自の移動と地形衝突を計算する。一覧はヘッダー 7 バイトと 1 席あたり 43 バイトで、位置、速度、向き、歩行、姿勢、進捗、時間を配信する。参加者の視点は手元の操作で回転し、位置はホストの確定値を反映する。
+- [Network.json](../Assets/Soul/Resources/Network.json) の暫定値はポート 7788、最大送信頻度 30 Hz、入力保持 0.4 秒。ルーム画面にはアプリ側の送受信量と通信更新の平均処理時間を表示する。通信事業者の計測値や往復遅延とは異なる。
+- Unity Cloud のプロジェクト識別子をプロジェクト設定に保存する。匿名認証のトークン、参加コード、試験ログは Git 管理の対象外。[料金と無料枠](https://unity.com/products/gaming-services/pricing)を確認し、有料化には別途承認を得る。
 
 ## 状態と境界
 

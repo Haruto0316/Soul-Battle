@@ -3,6 +3,7 @@
   "references": [
     "Soul.Core",
     "Soul.Runtime",
+    "Unity.Collections",
     "Unity.InputSystem"
   ],
   "optionalUnityReferences": ["TestAssemblies"],

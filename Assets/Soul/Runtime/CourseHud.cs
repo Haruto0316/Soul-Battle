@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace Soul
 {
     // Draw in a 1280 x 720 safe area. Hit testing uses the same transform as rendering.
-    sealed class CourseHud
+    sealed partial class CourseHud
     {
         const int Ink = 0x101e34, Panel = 0x1c3048, Paper = 0xf6fbff, Muted = 0xa7bdd0;
         const int Mint = 0x66f7df, Orange = 0xff793e;
@@ -23,8 +23,10 @@ namespace Soul
         Vector2 mouse;
         public bool Waiting => editing >= 0;
 
-        public CourseHud(Trial game)
+        public CourseHud(Trial game, RoomSession connection, Camera camera)
         {
+            room = connection;
+            view = camera;
             trial = game;
             font = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo", "Arial" }, 30);
             for (int i = 0; i < Controls.Labels.Length; i++)
@@ -46,7 +48,9 @@ namespace Soul
                 () => trial.Bindings.ToggleCrouch = !trial.Bindings.ToggleCrouch));
             buttons.Add((new Rect(226, 598, 149, 49), () => "終了", Quit));
             buttons.Add((new Rect(389, 598, 195, 49), () => "初期設定に戻す", () => trial.Bindings = new Controls()));
-            buttons.Add((new Rect(598, 598, 212, 49), () => "最初から走る", trial.Reset));
+            buttons.Add((new Rect(598, 598, 212, 49), () => "最初から走る", room.Restart));
+            buttons.Add((new Rect(810, 64, 244, 42), () => room.Ready ? "ルーム情報・退出" : "マルチプレイ",
+                () => rooms = true));
             buttons.Add((new Rect(824, 598, 230, 49), () => "再開", () => trial.Pause(false)));
         }
 
@@ -79,6 +83,7 @@ namespace Soul
         {
             if (Waiting || !trial.Paused) return;
             UpdateLayout();
+            if (rooms) { ClickRoom(); return; }
             foreach (var button in buttons)
             {
                 if (!button.Area.Contains(mouse)) continue;
@@ -121,8 +126,9 @@ namespace Soul
             UpdateLayout();
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(new Vector3(left, top, 0), Quaternion.identity, Vector3.one * scale);
-            if (trial.Paused) Menu();
-            else Status();
+            if (trial.Paused && rooms) RoomPanel();
+            else if (trial.Paused) Menu();
+            else { Status(); RoomOverlay(); }
             GUI.matrix = previous;
         }
 
@@ -181,7 +187,8 @@ namespace Soul
             RectFill(185, 40, 910, 640, Ink, .97f);
             RectFill(185, 40, 910, 4, Mint);
             Text(225, 64, 370, 46, "操作設定", 30);
-            Text(779, 65, 275, 45, "BAY  07     /     PAUSED", 15, Mint, TextAnchor.MiddleRight);
+            Text(470, 65, 313, 45, room.Ready ? "ONLINE  /  ルームは進行中" : "BAY  07     /     PAUSED",
+                15, Mint, TextAnchor.MiddleRight);
             Text(226, 109, 829, 30, Waiting ? "割り当てるキーまたはマウスボタンを押してください" :
                 "ボタンを選んでキーを入力すると自動保存します。重複時は割り当てを交換します。", 15, Muted);
             Text(226, 147, 361, 27, "基本操作", 16, Mint);

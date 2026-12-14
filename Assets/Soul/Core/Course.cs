@@ -44,9 +44,11 @@ namespace Soul
         public bool Complete { get { return Stage == 3; } }
         double accumulator;
         bool started;
+        readonly V spawn;
 
-        public Trial(Tuning tune, Controls bindings)
+        public Trial(Tuning tune, Controls bindings, V spawn = default(V))
         {
+            this.spawn = spawn;
             Tune = tune;
             Bindings = bindings;
             Reset();
@@ -54,7 +56,7 @@ namespace Soul
 
         public void Reset()
         {
-            Player = new Motor(Tune, Course.Solids, Course.Spawn);
+            Player = new Motor(Tune, Course.Solids, spawn);
             started = false;
             Stage = 0;
             Time = 0;
@@ -71,11 +73,29 @@ namespace Soul
         public void Advance(double seconds)
         {
             if (Paused) return;
+            Advance(seconds, null);
+        }
+
+        public void ApplyProgress(int stage, double time)
+        {
+            Stage = stage;
+            Time = time;
+        }
+
+        // The host supplies held inputs, consuming a jump edge only once.
+        public void Advance(double seconds, InputFrame? command)
+        {
             accumulator += Math.Min(seconds, 0.1);
             while (accumulator + 1e-10 >= Motor.Step)
             {
                 accumulator -= Motor.Step;
-                Player.Tick(Keyboard.Consume(Bindings));
+                InputFrame input = command ?? Keyboard.Consume(Bindings);
+                Player.Tick(input);
+                if (command.HasValue)
+                {
+                    input.Jump = false;
+                    command = input;
+                }
                 if (Player.Position.Y < -5) { Reset(); return; }
                 if (!started && (Player.Speed > 0 || !Player.Grounded)) started = true;
                 if (started && !Complete) Time += Motor.Step;

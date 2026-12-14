@@ -10,6 +10,9 @@ namespace Soul
         const string SaveKey = "controls.v1";
         public Trial Game { get; private set; }
         public Camera View { get; private set; }
+        public RoomSession Room { get; private set; }
+        readonly Runner[] guests = new Runner[RoomWire.Capacity];
+        bool wasReady, background;
         Parts parts;
         Runner runner;
         Material sky;
@@ -21,11 +24,13 @@ namespace Soul
         {
             var tune = new Tuning(Resources.Load<TextAsset>("Movement").text);
             Game = new Trial(tune, Controls.Parse(PlayerPrefs.GetString(SaveKey, "")));
-            hud = new CourseHud(Game);
+            background = Application.runInBackground;
+            Room = new RoomSession(Game);
             parts = new Parts();
             Harbor.Build(parts, transform);
             runner = new Runner(parts, transform);
             SetUpView();
+            hud = new CourseHud(Game, Room, View);
             RefreshView();
             Capture();
         }
@@ -63,6 +68,17 @@ namespace Soul
             View.transform.SetPositionAndRotation(Parts.Point(m.CameraPosition()),
                 Quaternion.LookRotation(Parts.Point(m.Sight)));
             runner.Pose(m, clock, View.transform.position);
+            for (int id = 0; id < guests.Length; id++)
+            {
+                Trial guest = Room.Player(id);
+                if (guest == null || guest == Game)
+                {
+                    guests[id]?.Hide();
+                    continue;
+                }
+                guests[id] ??= new Runner(parts, transform);
+                guests[id].Pose(guest.Player, clock, View.transform.position);
+            }
         }
 
         void Capture()
@@ -93,6 +109,7 @@ namespace Soul
         void Press(string key)
         {
             bool wasPaused = Game.Paused;
+            if (Game.Paused && hud.RoomInput(key)) return;
             if (hud.Waiting)
             {
                 hud.Rebind(key);
@@ -159,9 +176,20 @@ namespace Soul
                 }
                 ignoreDelta = false;
             }
-            if (!Game.Paused)
+            if (Application.runInBackground != (background || Room.Active))
+                Application.runInBackground = background || Room.Active;
+            if (Room.Active) Room.Update(Time.unscaledDeltaTime);
+            else if (!Game.Paused) Game.Advance(Time.deltaTime);
+            if (Room.Ready != wasReady)
             {
-                Game.Advance(Time.deltaTime);
+                wasReady = Room.Ready;
+                hud.ConnectionChanged();
+                if (!Application.isBatchMode && !Application.isFocused) Game.Pause(true);
+                Capture();
+                RefreshView();
+            }
+            if (!Game.Paused || Room.Ready)
+            {
                 clock += Time.deltaTime;
                 RefreshView();
             }
@@ -175,6 +203,8 @@ namespace Soul
 
         void OnDestroy()
         {
+            Room?.Dispose();
+            Application.runInBackground = background;
             if (parts != null) parts.Dispose();
             if (sky != null) Destroy(sky);
             if (hud != null) hud.Dispose();

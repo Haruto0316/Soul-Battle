@@ -1,0 +1,9 @@
+{
+    "localPort": 7788,
+    "sendHz": 30,
+    "localConnectSeconds": 9,
+    "relayConnectSeconds": 35,
+    "handshakeSeconds": 4,
+    "rosterTimeoutSeconds": 8,
+    "inputTimeoutSeconds": 0.4
+}

@@ -80,6 +80,8 @@ namespace Soul
             }
         }
 
+        public void Hide() => root.gameObject.SetActive(false);
+
         public void Pose(Motor m, float time, Vector3 camera)
         {
             root.position = Point(m.Position);

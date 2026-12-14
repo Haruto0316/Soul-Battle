@@ -38,6 +38,22 @@ namespace Soul
             Pitch = Math.Max(-55 * Radians, Math.Min(72 * Radians, Pitch + dy * factor));
         }
 
+        public void Aim(double yaw, double pitch)
+        {
+            Yaw = yaw % (2 * Math.PI);
+            Pitch = Math.Max(-55 * Radians, Math.Min(72 * Radians, pitch));
+        }
+
+        public void ApplyPose(V position, V velocity, double stride, bool grounded, bool low, bool running)
+        {
+            Position = position;
+            Velocity = velocity;
+            Stride = stride;
+            Grounded = grounded;
+            Low = low;
+            Running = running;
+        }
+
         public V CameraPosition()
         {
             V delta = V.Right.Turn(Yaw) * 0.62 - Sight * Tune.CameraDistance;

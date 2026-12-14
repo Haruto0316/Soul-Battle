@@ -154,6 +154,76 @@ namespace Soul.Tests
             yield return null;
         }
 
+        static IEnumerator Tap(Keyboard keyboard, Key key)
+        {
+            InputSystem.QueueStateEvent(keyboard, new Keys(key));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new Keys());
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator JoinFromMenuAndSeeHostLeave()
+        {
+            using var host = new RoomSession(new Trial(course.Game.Tune, new Controls()));
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            Mouse mouse = InputSystem.AddDevice<Mouse>();
+            const string pref = "controls.v1";
+            bool hadProfile = PlayerPrefs.HasKey(pref);
+            string saved = PlayerPrefs.GetString(pref);
+            try
+            {
+                host.Open(true, false);
+                Assert.IsTrue(host.Ready, host.Status);
+                yield return Tap(keyboard, Key.Escape);
+                yield return Click(mouse, 920, 82);
+                yield return Tap(keyboard, Key.A);
+                yield return Tap(keyboard, Key.Backspace);
+                foreach (char c in host.Code)
+                    yield return Tap(keyboard, (Key)System.Enum.Parse(typeof(Key), "Digit" + c));
+                yield return Tap(keyboard, Key.Enter);
+                double until = Time.realtimeSinceStartupAsDouble + 8;
+                while (!course.Room.Ready && Time.realtimeSinceStartupAsDouble < until)
+                {
+                    host.Update(.016);
+                    yield return null;
+                }
+                Assert.IsTrue(course.Room.Ready, course.Room.Status);
+                Assert.IsFalse(course.Game.Paused);
+                Assert.AreEqual(2, ActiveRunners());
+                host.Stop();
+                until = Time.realtimeSinceStartupAsDouble + 4;
+                while (course.Room.Active && Time.realtimeSinceStartupAsDouble < until) yield return null;
+                Assert.IsTrue(course.Game.Paused);
+                Assert.AreEqual(1, ActiveRunners());
+                yield return Click(mouse, 360, 556);
+                yield return Click(mouse, 920, 82);
+                yield return Click(mouse, 540, 332);
+                Assert.IsTrue(course.Room.Host && course.Room.Ready, course.Room.Status);
+                yield return Tap(keyboard, Key.Escape);
+                yield return Click(mouse, 920, 82);
+                yield return Click(mouse, 795, 550);
+                Assert.IsFalse(course.Room.Active);
+            }
+            finally
+            {
+                course.Room.Stop();
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                if (hadProfile) PlayerPrefs.SetString(pref, saved);
+                else PlayerPrefs.DeleteKey(pref);
+                PlayerPrefs.Save();
+            }
+        }
+
+        int ActiveRunners()
+        {
+            int count = 0;
+            foreach (Transform child in course.transform)
+                if (child.name == "Runner" && child.gameObject.activeSelf) count++;
+            return count;
+        }
+
         [UnityTest]
         public IEnumerator RunTheCourseWithRemappedJump()
         {

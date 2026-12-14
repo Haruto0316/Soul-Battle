@@ -1,0 +1,361 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Unity.Collections;
+using Unity.Networking.Transport;
+using Unity.Networking.Transport.Relay;
+using Unity.Networking.Transport.Utilities;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
+using Unity.Services.Relay;
+using Unity.Services.Relay.Models;
+using UnityEngine;
+using static Soul.RoomWire;
+using EventType = Unity.Networking.Transport.NetworkEvent.Type;
+
+namespace Soul
+{
+    // One driver per room. A host simulates each participant using its own copy of the tuning.
+    public sealed class RoomSession : IDisposable
+    {
+        [Serializable]
+        sealed class NetworkTuning
+        {
+            public int localPort, sendHz;
+            public float localConnectSeconds, relayConnectSeconds, handshakeSeconds, rosterTimeoutSeconds, inputTimeoutSeconds;
+
+            public static NetworkTuning Load()
+            {
+                var config = JsonUtility.FromJson<NetworkTuning>(Resources.Load<TextAsset>("Network").text);
+                if (config.localPort < 1024 || config.localPort > ushort.MaxValue ||
+                    config.sendHz < 5 || config.sendHz > 60 || config.localConnectSeconds <= 0 ||
+                    config.relayConnectSeconds <= 0 || config.handshakeSeconds <= 0 ||
+                    config.rosterTimeoutSeconds <= 0 || config.inputTimeoutSeconds <= 0)
+                    throw new InvalidOperationException("Invalid room settings in Network.json");
+                return config;
+            }
+        }
+
+        readonly NetworkTuning tuning = NetworkTuning.Load();
+        readonly Trial local;
+        readonly ushort port;
+        readonly Dictionary<NetworkConnection, Seat> peers = new();
+        readonly Dictionary<NetworkConnection, double> pending = new();
+        readonly List<NetworkConnection> expired = new();
+        readonly Trial[] players = new Trial[Capacity];
+        NetworkDriver driver;
+        NetworkPipeline reliable;
+        NetworkConnection server;
+        int generation;
+        double began, lastRoster, sendAt, accumulator;
+        uint sequence, received;
+        byte jumps, resets;
+        public bool Active { get; private set; }
+        public bool Ready { get; private set; }
+        public bool Host { get; private set; }
+        public bool Relay { get; private set; }
+        public int Self { get; private set; }
+        public string Code { get; private set; } = "";
+        public string Status { get; private set; } = "";
+        public int Count { get; private set; }
+        public long SentBytes { get; private set; }
+        public long ReceivedBytes { get; private set; }
+        public double MeanUpdateMs { get; private set; }
+        long samples;
+        public Trial Player(int id) => players[id];
+
+        public RoomSession(Trial game, ushort? port = null)
+        {
+            local = game;
+            this.port = port ?? (ushort)tuning.localPort;
+        }
+
+        public void Open(bool host, bool relay, string code = "", string profile = "course")
+        {
+            if (Active) return;
+            if (!host && !ValidCode(code)) { Status = "参加コードを確認してください"; return; }
+            Host = host;
+            Relay = relay;
+            Active = true;
+            Self = host ? 0 : -1;
+            Code = host ? "" : code;
+            sequence = received = 0;
+            jumps = resets = 0;
+            SentBytes = ReceivedBytes = 0;
+            samples = 0;
+            MeanUpdateMs = 0;
+            accumulator = 0;
+            began = sendAt = Time.realtimeSinceStartupAsDouble;
+            Status = host ? "ルームを作成中…" : "接続中…";
+            if (relay) _ = OpenRelay(++generation, profile);
+            else
+            {
+                if (host) Code = UnityEngine.Random.Range(100000, 1000000).ToString();
+                try { StartDriver(default); }
+                catch (Exception) { Stop("ローカル接続を開始できません"); }
+            }
+        }
+
+        async Task OpenRelay(int attempt, string profile)
+        {
+            try
+            {
+                if (UnityServices.State != ServicesInitializationState.Initialized)
+                    await UnityServices.InitializeAsync(new InitializationOptions().SetProfile(profile));
+                if (generation != attempt) return;
+                if (!AuthenticationService.Instance.IsSignedIn)
+                    await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                if (generation != attempt) return;
+                RelayServerData data;
+                if (Host)
+                {
+                    var allocation = await RelayService.Instance.CreateAllocationAsync(Capacity - 1);
+                    if (generation != attempt) return;
+                    string code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
+                    if (generation != attempt) return;
+                    Code = code;
+                    data = allocation.ToRelayServerData("dtls");
+                }
+                else
+                {
+                    var allocation = await RelayService.Instance.JoinAllocationAsync(Code);
+                    if (generation != attempt) return;
+                    data = allocation.ToRelayServerData("dtls");
+                }
+                StartDriver(data);
+            }
+            catch (Exception e)
+            {
+                if (attempt != generation) return;
+                string reason = e is RequestFailedException error ? error.ErrorCode.ToString() : e.GetType().Name;
+                Stop("Relay 接続失敗  /  " + reason);
+            }
+        }
+
+        void StartDriver(RelayServerData data)
+        {
+            var settings = new NetworkSettings(Allocator.Temp);
+            if (Relay) settings.WithRelayParameters(ref data);
+            try { driver = NetworkDriver.Create(settings); }
+            finally { settings.Dispose(); }
+            reliable = driver.CreatePipeline(typeof(ReliableSequencedPipelineStage));
+            if (Host)
+            {
+                var endpoint = Relay ? NetworkEndpoint.AnyIpv4 : NetworkEndpoint.LoopbackIpv4.WithPort(port);
+                if (driver.Bind(endpoint) != 0 || driver.Listen() != 0)
+                {
+                    Stop("ルームを開けません。同じPCのホストを確認してください");
+                    return;
+                }
+                if (!Relay) Enter();
+            }
+            else server = driver.Connect(Relay ? data.Endpoint : NetworkEndpoint.LoopbackIpv4.WithPort(port));
+        }
+
+        void Enter()
+        {
+            Ready = true;
+            Status = "接続済み";
+            local.Reset();
+            players[Self] = local;
+            Count = 1;
+        }
+
+        public void Stop(string message = "")
+        {
+            generation++;
+            if (driver.IsCreated)
+            {
+                if (!Host && server.IsCreated) driver.Disconnect(server);
+                foreach (var pair in peers) driver.Disconnect(pair.Key);
+                // Transport processes disconnect requests in its update job before flushing.
+                driver.ScheduleUpdate().Complete();
+                driver.Dispose();
+                driver = default;
+            }
+            peers.Clear();
+            pending.Clear();
+            Array.Clear(players, 0, Capacity);
+            if (Ready) { local.Reset(); local.Pause(true); }
+            Active = Ready = false;
+            Code = "";
+            Count = 0;
+            Status = message;
+        }
+
+        public void Dispose() => Stop();
+
+        public void Restart()
+        {
+            if (Ready && !Host) resets++;
+            local.Reset();
+        }
+
+        public void Update(double dt)
+        {
+            if (!Active) return;
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Pump(dt);
+            if (!Ready) return;
+            double elapsed = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 /
+                System.Diagnostics.Stopwatch.Frequency;
+            MeanUpdateMs += (elapsed - MeanUpdateMs) / ++samples;
+        }
+
+        void Pump(double dt)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (!Ready && now - began > (Relay ? tuning.relayConnectSeconds : tuning.localConnectSeconds))
+            {
+                Stop("接続がタイムアウトしました");
+                return;
+            }
+            if (!driver.IsCreated) return;
+            driver.ScheduleUpdate().Complete();
+            if (Relay)
+            {
+                var status = driver.GetRelayConnectionStatus();
+                if (status == RelayConnectionStatus.AllocationInvalid) { Stop("Relay 接続が終了しました"); return; }
+                if (Host && !Ready && status == RelayConnectionStatus.Established) Enter();
+            }
+            if (Host)
+            {
+                NetworkConnection c;
+                while ((c = driver.Accept()).IsCreated)
+                {
+                    if (pending.Count >= Capacity) driver.Disconnect(c);
+                    else pending[c] = now;
+                }
+                expired.Clear();
+                foreach (var pair in pending) if (now - pair.Value > tuning.handshakeSeconds) expired.Add(pair.Key);
+                foreach (var old in expired) { driver.Disconnect(old); pending.Remove(old); }
+            }
+            while (Active)
+            {
+                var type = driver.PopEvent(out var connection, out var data);
+                if (type == EventType.Empty) break;
+                if (type == EventType.Disconnect)
+                {
+                    if (!Host) { Stop("ホストとの接続が終了しました"); return; }
+                    pending.Remove(connection);
+                    if (peers.Remove(connection, out Seat seat)) players[seat.Id] = null;
+                    Count = 1 + peers.Count;
+                }
+                if (type == EventType.Data)
+                {
+                    ReceivedBytes += data.Length;
+                    if (Host) OnHostData(connection, ref data, now);
+                    else OnClientData(ref data, now);
+                }
+                if (type == EventType.Connect && !Host &&
+                    driver.BeginSend(reliable, server, out var hello) == 0)
+                {
+                    WriteHello(ref hello, Code);
+                    Send(ref hello);
+                }
+            }
+            if (!Ready) return;
+            if (Host)
+            {
+                if (local.Paused) local.Advance(dt, new InputFrame());
+                else local.Advance(dt);
+                accumulator += Math.Min(dt, .1);
+                while (accumulator >= Motor.Step)
+                {
+                    foreach (var peer in peers.Values) peer.Tick(now, tuning.inputTimeoutSeconds);
+                    accumulator -= Motor.Step;
+                }
+                if (now >= sendAt)
+                {
+                    sequence++;
+                    foreach (var pair in peers) SendRoster(pair.Key, pair.Value.Id);
+                }
+            }
+            else
+            {
+                if (now - lastRoster > tuning.rosterTimeoutSeconds) { Stop("同期がタイムアウトしました"); return; }
+                var input = local.Paused ? default : local.Keyboard.Consume(local.Bindings);
+                if (input.Jump) jumps++;
+                if (now >= sendAt && driver.BeginSend(server, out var writer) == 0)
+                {
+                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets);
+                    Send(ref writer);
+                }
+            }
+            if (now >= sendAt) sendAt = now + 1.0 / tuning.sendHz;
+        }
+
+        void Send(ref DataStreamWriter packet)
+        {
+            int bytes = driver.EndSend(packet);
+            if (bytes > 0) SentBytes += bytes;
+        }
+
+        void OnHostData(NetworkConnection c, ref DataStreamReader data, double now)
+        {
+            if (data.Length < 1) return;
+            byte kind = data.ReadByte();
+            if (peers.TryGetValue(c, out var existing))
+            {
+                if (kind == Control) existing.Receive(ref data, now);
+                return;
+            }
+            if (!pending.ContainsKey(c) || kind != Hello) return;
+            if (!Ready || Count >= Capacity || !Accept(ref data, Code))
+            {
+                if (driver.BeginSend(reliable, c, out var decline) == 0)
+                {
+                    decline.WriteByte(Refused);
+                    Send(ref decline);
+                }
+                return;
+            }
+            pending.Remove(c);
+            byte slot = 1;
+            while (players[slot] != null) slot++;
+            Seat seat = new Seat(slot, local.Tune, now);
+            players[slot] = seat.Game;
+            peers.Add(c, seat);
+            Count = 1 + peers.Count;
+        }
+
+        void SendRoster(NetworkConnection c, byte id)
+        {
+            if (driver.BeginSend(c, out var writer) != 0) return;
+            writer.WriteByte(Roster);
+            writer.WriteUInt(sequence);
+            writer.WriteByte(id);
+            writer.WriteByte((byte)Count);
+            for (int i = 0; i < Capacity; i++)
+                if (players[i] != null) WritePose(ref writer, i, players[i]);
+            Send(ref writer);
+        }
+
+        void OnClientData(ref DataStreamReader data, double now)
+        {
+            if (data.Length == 0) return;
+            byte kind = data.ReadByte();
+            if (kind == Refused) { Stop("コードが違うか、ルームが満員です"); return; }
+            if (kind != Roster || data.Length < 7) return;
+            uint next = data.ReadUInt();
+            int self = data.ReadByte(), count = data.ReadByte();
+            if (next <= received || count < 2 || count > Capacity || self == 0 || self >= Capacity ||
+                (Ready && self != Self) || data.Length != 7 + count * PoseBytes) return;
+            if (!Ready) { Self = self; Enter(); }
+            int seen = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int slot = data.ReadByte();
+                if (slot >= Capacity || (seen & (1 << slot)) != 0) { Stop("ルーム情報が不正です"); return; }
+                seen |= 1 << slot;
+                players[slot] ??= new Trial(local.Tune, new Controls());
+                if (!ReadPose(ref data, players[slot], slot == Self)) { Stop("同期データが不正です"); return; }
+            }
+            if ((seen & 1) == 0 || (seen & (1 << Self)) == 0) { Stop("参加情報を確認できません"); return; }
+            for (int i = 0; i < Capacity; i++) if ((seen & (1 << i)) == 0) players[i] = null;
+            Count = count;
+            received = next;
+            lastRoster = now;
+        }
+    }
+}

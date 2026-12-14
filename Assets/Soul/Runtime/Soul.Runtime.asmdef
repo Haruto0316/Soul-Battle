@@ -1,5 +1,8 @@
 {
   "name": "Soul.Runtime",
   "rootNamespace": "Soul",
-  "references": ["Soul.Core", "Unity.InputSystem"]
+  "references": [
+    "Soul.Core", "Unity.InputSystem", "Unity.Networking.Transport", "Unity.Collections",
+    "Unity.Services.Core", "Unity.Services.Authentication", "Unity.Services.Multiplayer"
+  ]
 }
