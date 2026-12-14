@@ -3,8 +3,7 @@
   "references": [
     "Soul.Core",
     "Soul.Runtime",
-    "Unity.InputSystem",
-    "UnityEngine.TestRunner"
+    "Unity.InputSystem"
   ],
   "optionalUnityReferences": ["TestAssemblies"],
   "defineConstraints": ["UNITY_INCLUDE_TESTS"]

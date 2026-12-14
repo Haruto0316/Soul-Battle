@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,7 +16,8 @@ namespace Soul
         readonly Trial trial;
         readonly Font font;
         GUIStyle style;
-        Action<Vector2> click;
+        // Input must work on the first paused frame, even before OnGUI repaints.
+        readonly List<(Rect Area, Func<string> Label, Action Press)> buttons = new();
         int editing = -1;
         float scale, left, top;
         Vector2 mouse;
@@ -25,7 +27,30 @@ namespace Soul
         {
             trial = game;
             font = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo", "Arial" }, 30);
+            for (int i = 0; i < Controls.Labels.Length; i++)
+            {
+                int index = i;
+                buttons.Add((BindingArea(i),
+                    () => editing == index ? "入力待ち" : trial.Bindings.Label((Command)index),
+                    () => editing = index));
+            }
+            buttons.Add((new Rect(354, 499, 40, 36), () => "−",
+                () => trial.Bindings.Sensitivity = Mathf.Max(1, trial.Bindings.Sensitivity - 1)));
+            buttons.Add((new Rect(457, 499, 40, 36), () => "+",
+                () => trial.Bindings.Sensitivity = Mathf.Min(30, trial.Bindings.Sensitivity + 1)));
+            buttons.Add((new Rect(529, 499, 245, 36),
+                () => "ダッシュ   /   " + (trial.Bindings.ToggleDash ? "切替" : "長押し"),
+                () => trial.Bindings.ToggleDash = !trial.Bindings.ToggleDash));
+            buttons.Add((new Rect(786, 499, 268, 36),
+                () => "しゃがみ   /   " + (trial.Bindings.ToggleCrouch ? "切替" : "長押し"),
+                () => trial.Bindings.ToggleCrouch = !trial.Bindings.ToggleCrouch));
+            buttons.Add((new Rect(226, 598, 149, 49), () => "終了", Quit));
+            buttons.Add((new Rect(389, 598, 195, 49), () => "初期設定に戻す", () => trial.Bindings = new Controls()));
+            buttons.Add((new Rect(598, 598, 212, 49), () => "最初から走る", trial.Reset));
+            buttons.Add((new Rect(824, 598, 230, 49), () => "再開", () => trial.Pause(false)));
         }
+
+        static Rect BindingArea(int i) => new Rect(i < 8 ? 422 : 855, 181 + 37 * (i % 8), 199, 30);
 
         public void Dispose()
         {
@@ -41,15 +66,25 @@ namespace Soul
             CancelBinding();
         }
 
-        Vector2 Pointer()
+        void UpdateLayout()
         {
+            scale = Mathf.Max(.01f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f));
+            left = (Screen.width - scale * 1280) / 2;
+            top = (Screen.height - scale * 720) / 2;
             Vector2 pos = Mouse.current == null ? Vector2.zero : Mouse.current.position.ReadValue();
-            return new Vector2((pos.x - left) / scale, (Screen.height - pos.y - top) / scale);
+            mouse = new Vector2((pos.x - left) / scale, (Screen.height - pos.y - top) / scale);
         }
 
         public void Click()
         {
-            if (click != null) click(Pointer());
+            if (Waiting || !trial.Paused) return;
+            UpdateLayout();
+            foreach (var button in buttons)
+            {
+                if (!button.Area.Contains(mouse)) continue;
+                button.Press();
+                return;
+            }
         }
 
         static Color Tint(int rgb, float alpha = 1) =>
@@ -72,27 +107,20 @@ namespace Soul
             GUI.Label(new Rect(x, y, width, height), text, style);
         }
 
-        void Button(float x, float y, float width, float height, string text, Action action,
-            bool accent = false, int size = 16)
+        void Button(Rect area, string text, bool accent, int size)
         {
-            var rect = new Rect(x, y, width, height);
-            bool hover = !Waiting && rect.Contains(mouse);
-            RectFill(x, y, width, height, hover ? Mint : accent ? Orange : Panel);
-            Text(x, y, width, height, text, size, hover || accent ? Ink : Paper, TextAnchor.MiddleCenter);
-            if (!Waiting)
-                click += pos => { if (rect.Contains(pos)) action(); };
+            bool hover = !Waiting && area.Contains(mouse);
+            RectFill(area.x, area.y, area.width, area.height, hover ? Mint : accent ? Orange : Panel);
+            Text(area.x, area.y, area.width, area.height, text, size, hover || accent ? Ink : Paper,
+                TextAnchor.MiddleCenter);
         }
 
         public void Draw()
         {
             if (style == null) style = new GUIStyle { font = font, clipping = TextClipping.Clip };
-            scale = Mathf.Max(.01f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f));
-            left = (Screen.width - scale * 1280) / 2;
-            top = (Screen.height - scale * 720) / 2;
-            mouse = Pointer();
+            UpdateLayout();
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(new Vector3(left, top, 0), Quaternion.identity, Vector3.one * scale);
-            click = null;
             if (trial.Paused) Menu();
             else Status();
             GUI.matrix = previous;
@@ -158,30 +186,20 @@ namespace Soul
                 "ボタンを選んでキーを入力すると自動保存します。重複時は割り当てを交換します。", 15, Muted);
             Text(226, 147, 361, 27, "基本操作", 16, Mint);
             Text(659, 147, 400, 27, "能力操作  /  Phase 4 で使用予定", 16, Muted);
-            for (int i = 0; i < Controls.Labels.Length; i++)
+            for (int i = 0; i < buttons.Count; i++)
             {
-                int index = i;
-                float x = i < 8 ? 226 : 659, y = 181 + 37 * (i % 8);
-                Text(x, y, 182, 31, Controls.Labels[i], 16, i < 8 ? Paper : Muted);
-                Button(x + 196, y, 199, 30, editing == i ? "入力待ち" : c.Label((Command)i),
-                    () => editing = index, editing == i, 15);
+                var button = buttons[i];
+                bool binding = i < Controls.Labels.Length;
+                if (binding)
+                    Text(button.Area.x - 196, button.Area.y, 182, 31, Controls.Labels[i], 16, i < 8 ? Paper : Muted);
+                Button(button.Area, button.Label(), i == editing || i == buttons.Count - 1, binding ? 15 : 16);
             }
             RectFill(226, 485, 828, 1, 0x354861);
             Text(226, 499, 145, 36, "マウス感度", 16);
-            Button(354, 499, 40, 36, "−", () => c.Sensitivity = Mathf.Max(1, c.Sensitivity - 1));
             Text(396, 499, 60, 36, (c.Sensitivity * .1f).ToString("0.0"), 17, Paper, TextAnchor.MiddleCenter);
-            Button(457, 499, 40, 36, "+", () => c.Sensitivity = Mathf.Min(30, c.Sensitivity + 1));
-            Button(529, 499, 245, 36, "ダッシュ   /   " + (c.ToggleDash ? "切替" : "長押し"),
-                () => c.ToggleDash = !c.ToggleDash);
-            Button(786, 499, 268, 36, "しゃがみ   /   " + (c.ToggleCrouch ? "切替" : "長押し"),
-                () => c.ToggleCrouch = !c.ToggleCrouch);
             Text(226, 548, 818, 33, Waiting ? (editing == (int)Command.Menu ?
                 "現在のキーを押すと変更せずに戻ります。" : "Esc で割り当てをキャンセル") :
                 "移動とマウス視点でコースを進み、ジャンプ・しゃがみ・ダッシュを順番に試せます。", 14, Muted);
-            Button(226, 598, 149, 49, "終了", Quit);
-            Button(389, 598, 195, 49, "初期設定に戻す", () => trial.Bindings = new Controls());
-            Button(598, 598, 212, 49, "最初から走る", trial.Reset);
-            Button(824, 598, 230, 49, "再開", () => trial.Pause(false), true);
         }
 
         static void Quit()

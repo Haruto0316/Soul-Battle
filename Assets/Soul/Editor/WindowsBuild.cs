@@ -12,7 +12,7 @@ namespace Soul.Editor
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Soul/Scenes/Course.unity" },
-                locationPathName = "Builds/Windows/SoulCourse.exe",
+                locationPathName = "Builds/Windows-x64/SoulCourse.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.StrictMode
             });
