@@ -38,6 +38,8 @@ namespace Soul
 
         readonly NetworkTuning tuning = NetworkTuning.Load();
         readonly Trial local;
+        readonly ulong session = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
+        readonly Dictionary<ulong, byte> profiles = new();
         readonly ushort port;
         readonly Dictionary<NetworkConnection, Seat> peers = new();
         readonly Dictionary<NetworkConnection, double> pending = new();
@@ -73,6 +75,7 @@ namespace Soul
         public void Open(bool host, bool relay, string code = "", string profile = "course")
         {
             if (Active) return;
+            if (local.Profile.Code == 0) { Status = "魂適性診断を完了してください"; return; }
             if (!host && !ValidCode(code)) { Status = "参加コードを確認してください"; return; }
             Host = host;
             Relay = relay;
@@ -174,6 +177,7 @@ namespace Soul
                 driver = default;
             }
             peers.Clear();
+            profiles.Clear();
             pending.Clear();
             Array.Clear(players, 0, Capacity);
             if (Ready) { local.Reset(); local.Pause(true); }
@@ -250,7 +254,7 @@ namespace Soul
                 if (type == EventType.Connect && !Host &&
                     driver.BeginSend(reliable, server, out var hello) == 0)
                 {
-                    WriteHello(ref hello, Code);
+                    WriteHello(ref hello, Code, session, local.Profile.Code);
                     Send(ref hello);
                 }
             }
@@ -278,7 +282,7 @@ namespace Soul
                 if (input.Jump) jumps++;
                 if (now >= sendAt && driver.BeginSend(server, out var writer) == 0)
                 {
-                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets);
+                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect);
                     Send(ref writer);
                 }
             }
@@ -301,7 +305,8 @@ namespace Soul
                 return;
             }
             if (!pending.ContainsKey(c) || kind != Hello) return;
-            if (!Ready || Count >= Capacity || !Accept(ref data, Code))
+            if (!Ready || Count >= Capacity || !Accept(ref data, Code, out ulong id, out byte profile) ||
+                (profiles.TryGetValue(id, out byte locked) && locked != profile))
             {
                 if (driver.BeginSend(reliable, c, out var decline) == 0)
                 {
@@ -313,7 +318,8 @@ namespace Soul
             pending.Remove(c);
             byte slot = 1;
             while (players[slot] != null) slot++;
-            Seat seat = new Seat(slot, local.Tune, now);
+            profiles[id] = profile;
+            Seat seat = new Seat(slot, local.Tune, now, profile);
             players[slot] = seat.Game;
             peers.Add(c, seat);
             Count = 1 + peers.Count;
@@ -348,7 +354,14 @@ namespace Soul
                 int slot = data.ReadByte();
                 if (slot >= Capacity || (seen & (1 << slot)) != 0) { Stop("ルーム情報が不正です"); return; }
                 seen |= 1 << slot;
-                players[slot] ??= new Trial(local.Tune, new Controls());
+                byte profile = data.ReadByte();
+                if (profile == 0 || profile > Aptitude.Patterns || (slot == Self && profile != local.Profile.Code))
+                {
+                    Stop("魂適性が一致しません");
+                    return;
+                }
+                if (players[slot]?.Profile.Code != profile)
+                    players[slot] = new Trial(local.Tune, new Controls(), code: profile);
                 if (!ReadPose(ref data, players[slot], slot == Self)) { Stop("同期データが不正です"); return; }
             }
             if ((seen & 1) == 0 || (seen & (1 << Self)) == 0) { Stop("参加情報を確認できません"); return; }

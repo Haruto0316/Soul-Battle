@@ -10,8 +10,8 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5502;
-        public const int PoseBytes = 43;
+        public const uint Protocol = 0x534f5503;
+        public const int PoseBytes = 56;
 
         public static bool ValidCode(string code)
         {
@@ -21,23 +21,30 @@ namespace Soul
             return true;
         }
 
-        public static void WriteHello(ref DataStreamWriter w, string code)
+        public static void WriteHello(ref DataStreamWriter w, string code, ulong session, byte profile)
         {
             w.WriteByte(Hello);
             w.WriteUInt(Protocol);
+            w.WriteULong(session);
+            w.WriteByte(profile);
             foreach (char c in code) w.WriteByte((byte)c);
         }
 
-        public static bool Accept(ref DataStreamReader r, string code)
+        public static bool Accept(ref DataStreamReader r, string code, out ulong session, out byte profile)
         {
-            if (r.Length != 5 + code.Length || r.ReadUInt() != Protocol) return false;
+            session = 0;
+            profile = 0;
+            if (r.Length != 14 + code.Length || r.ReadUInt() != Protocol) return false;
+            session = r.ReadULong();
+            profile = r.ReadByte();
+            if (profile == 0 || profile > Aptitude.Patterns) return false;
             foreach (char c in code) if (r.ReadByte() != c) return false;
             return true;
         }
 
         // Duplicated input packets repeat the same edge counters, never a second jump.
         public static void WriteControl(ref DataStreamWriter w, uint sequence, InputFrame input,
-            Motor player, byte jump, byte reset)
+            Motor player, byte jump, byte reset, float aspect)
         {
             w.WriteByte(Control);
             w.WriteUInt(sequence);
@@ -48,6 +55,7 @@ namespace Soul
             w.WriteByte(reset);
             w.WriteFloat((float)player.Yaw);
             w.WriteFloat((float)player.Pitch);
+            w.WriteFloat(aspect);
         }
 
         public sealed class Seat
@@ -59,24 +67,25 @@ namespace Soul
             uint sequence;
             byte lastJump, lastReset;
 
-            public Seat(byte id, Tuning tune, double now)
+            public Seat(byte id, Tuning tune, double now, byte profile)
             {
                 Id = id;
                 Received = now;
                 // Start the first guests beside the host, visible to each other.
                 int column = id % 5;
                 int lane = (column + 1) / 2 * (column % 2 == 0 ? 1 : -1);
-                Game = new Trial(tune, new Controls(), new V(lane * 1.25, 0, -(id / 5) * 1.6));
+                Game = new Trial(tune, new Controls(), new V(lane * 1.25, 0, -(id / 5) * 1.6), profile);
             }
 
             public void Receive(ref DataStreamReader r, double now)
             {
-                if (r.Length != 18) return;
+                if (r.Length != 22) return;
                 uint next = r.ReadUInt();
                 int side = r.ReadByte() - 1, forward = r.ReadByte() - 1;
                 byte flags = r.ReadByte(), jump = r.ReadByte(), reset = r.ReadByte();
                 float yaw = r.ReadFloat(), pitch = r.ReadFloat();
-                if (next <= sequence || side > 1 || forward > 1 || flags > 3 ||
+                float aspect = r.ReadFloat();
+                if (next <= sequence || side > 1 || forward > 1 || flags > 3 || !(aspect >= .1f && aspect <= 10) ||
                     !(Math.Abs(yaw) <= 6.29f && Math.Abs(pitch) <= 1.26f)) return;
                 sequence = next;
                 Received = now;
@@ -86,6 +95,7 @@ namespace Soul
                 lastJump = jump;
                 lastReset = reset;
                 Game.Player.Aim(yaw, pitch);
+                Game.Aspect = aspect;
             }
 
             public void Tick(double now, double inputTimeout)
@@ -109,6 +119,10 @@ namespace Soul
         {
             var p = trial.Player;
             w.WriteByte((byte)id);
+            w.WriteByte(trial.Profile.Code);
+            w.WriteFloat((float)trial.Aspect);
+            w.WriteUShort((ushort)trial.Body.Remaining);
+            for (int i = 0; i < 3; i++) w.WriteUShort((ushort)trial.Body.Integrity((Module)i));
             WriteVector(ref w, p.Position);
             WriteVector(ref w, p.Velocity);
             w.WriteFloat((float)p.Yaw);
@@ -121,6 +135,10 @@ namespace Soul
 
         public static bool ReadPose(ref DataStreamReader r, Trial trial, bool own)
         {
+            float aspect = r.ReadFloat();
+            if (!(aspect >= .1f && aspect <= 10) ||
+                !trial.Body.ApplySnapshot(r.ReadUShort(), r.ReadUShort(), r.ReadUShort(), r.ReadUShort())) return false;
+            if (!own) trial.Aspect = aspect;
             V position = ReadVector(ref r), velocity = ReadVector(ref r);
             float yaw = r.ReadFloat(), pitch = r.ReadFloat(), stride = r.ReadFloat();
             byte flags = r.ReadByte(), stage = r.ReadByte();

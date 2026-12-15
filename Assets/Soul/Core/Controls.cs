@@ -101,6 +101,7 @@ namespace Soul
 
     public sealed class Tuning
     {
+        public readonly SoulRules Soul;
         public readonly double Walk, Dash, Crouch, Jump, Gravity, CameraDistance, FieldOfView;
 
         public Tuning(string source)
@@ -117,6 +118,7 @@ namespace Soul
                     throw new InvalidDataException(line);
                 values.Add(pair[0].Trim(), number);
             }
+            Soul = new SoulRules(values);
             Walk = values["walk"];
             Dash = values["dash"];
             Crouch = values["crouch"];

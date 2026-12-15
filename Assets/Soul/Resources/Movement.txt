@@ -6,3 +6,18 @@ jump=1.55
 gravity=24
 cameraDistance=3.55
 fieldOfView=63
+
+# Phase 3 provisional steps per point and body module parameters
+soulStep=12
+speedStep=0.055
+viewStep=4
+jumpStep=0.12
+driveDurability=40
+liftDurability=30
+sensorDurability=25
+driveLoss=0.5
+liftLoss=0.7
+sensorLoss=1
+brokenSpeed=0.72
+brokenJump=0.8
+brokenView=0.8

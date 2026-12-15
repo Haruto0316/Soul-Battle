@@ -22,8 +22,11 @@ namespace Soul
         public V Sight { get { return new V(0, -Math.Sin(Pitch), Math.Cos(Pitch)).Turn(Yaw); } }
         public V Eye { get { return Position + V.Up * (Height - 0.20); } }
 
-        public Motor(Tuning tune, Block[] solids, V spawn)
+        readonly VirtualBody body;
+
+        public Motor(Tuning tune, Block[] solids, V spawn, VirtualBody body = null)
         {
+            this.body = body;
             Tune = tune;
             this.solids = solids;
             Position = spawn;
@@ -93,13 +96,14 @@ namespace Soul
             Low = input.Crouch || (Low && !CanStand());
             Running = !Low && input.Dash;
             double speed = Low ? Tune.Crouch : Running ? Tune.Dash : Tune.Walk;
+            if (body != null) speed *= body.SpeedFactor;
             V direction = new V(input.Side, 0, input.Forward).Unit.Turn(Yaw);
             V delta = direction * (speed * Step);
             V start = Position;
             double x = Slide(start, delta.X, true);
             double z = Slide(new V(x, start.Y, start.Z), delta.Z, false);
             double vy = Velocity.Y;
-            if (Grounded && input.Jump && !Low) vy = Math.Sqrt(2 * Tune.Gravity * Tune.Jump);
+            if (Grounded && input.Jump && !Low) vy = Math.Sqrt(2 * Tune.Gravity * (body == null ? Tune.Jump : body.JumpHeight));
             double y = start.Y + vy * Step - 0.5 * Tune.Gravity * Step * Step;
             vy -= Tune.Gravity * Step;
             Grounded = false;

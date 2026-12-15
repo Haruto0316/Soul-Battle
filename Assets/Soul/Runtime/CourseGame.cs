@@ -8,6 +8,10 @@ namespace Soul
     public sealed class CourseGame : MonoBehaviour
     {
         const string SaveKey = "controls.v1";
+        internal static byte LaunchProfile;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void NewLaunch() => LaunchProfile = 0;
         public Trial Game { get; private set; }
         public Camera View { get; private set; }
         public RoomSession Room { get; private set; }
@@ -23,7 +27,8 @@ namespace Soul
         void Awake()
         {
             var tune = new Tuning(Resources.Load<TextAsset>("Movement").text);
-            Game = new Trial(tune, Controls.Parse(PlayerPrefs.GetString(SaveKey, "")));
+            Game = new Trial(tune, Controls.Parse(PlayerPrefs.GetString(SaveKey, "")), code: LaunchProfile);
+            if (LaunchProfile == 0) Game.Pause(true);
             background = Application.runInBackground;
             Room = new RoomSession(Game);
             parts = new Parts();
@@ -65,13 +70,23 @@ namespace Soul
         void RefreshView()
         {
             Motor m = Game.Player;
+            Game.Aspect = Mathf.Clamp(View.aspect, .1f, 10);
+            View.fieldOfView = (float)Game.Body.ViewAngle;
+            if (Game.Profile.Code == 0)
+            {
+                View.fieldOfView = 42;
+                View.transform.SetPositionAndRotation(new Vector3(-1.25f, 1.36f, -3.6f), Quaternion.Euler(6, 0, 0));
+                runner.Pose(m, clock, View.transform.position);
+                return;
+            }
             View.transform.SetPositionAndRotation(Parts.Point(m.CameraPosition()),
                 Quaternion.LookRotation(Parts.Point(m.Sight)));
-            runner.Pose(m, clock, View.transform.position);
+            if (Game.Body.Out) runner.Hide();
+            else runner.Pose(m, clock, View.transform.position);
             for (int id = 0; id < guests.Length; id++)
             {
                 Trial guest = Room.Player(id);
-                if (guest == null || guest == Game)
+                if (guest == null || guest == Game || guest.Body.Out)
                 {
                     guests[id]?.Hide();
                     continue;
@@ -106,8 +121,29 @@ namespace Soul
             PlayerPrefs.Save();
         }
 
+        internal void BeginCourse(byte profile)
+        {
+            Game.Diagnose(profile);
+            LaunchProfile = profile;
+            RefreshView();
+            Capture();
+        }
+
         void Press(string key)
         {
+            if (Game.Profile.Code == 0)
+            {
+                byte profile = hud.Answer(key);
+                if (profile != 0) BeginCourse(profile);
+                return;
+            }
+            if (hud.Inspecting)
+            {
+                hud.InspectInput(key);
+                RefreshView();
+                Capture();
+                return;
+            }
             bool wasPaused = Game.Paused;
             if (Game.Paused && hud.RoomInput(key)) return;
             if (hud.Waiting)
@@ -169,7 +205,7 @@ namespace Soul
                 ReadButton(mouse.middleButton, "Mouse3");
                 ReadButton(mouse.backButton, "Mouse4");
                 ReadButton(mouse.forwardButton, "Mouse5");
-                if (!Game.Paused && !ignoreDelta)
+                if (!Game.Paused && !Game.Body.Out && !ignoreDelta)
                 {
                     Vector2 delta = mouse.delta.ReadValue();
                     Game.Player.Look(delta.x, -delta.y, Game.Bindings.Sensitivity);
@@ -188,7 +224,7 @@ namespace Soul
                 Capture();
                 RefreshView();
             }
-            if (!Game.Paused || Room.Ready)
+            if (!Game.Paused || Room.Ready || Game.Profile.Code == 0)
             {
                 clock += Time.deltaTime;
                 RefreshView();

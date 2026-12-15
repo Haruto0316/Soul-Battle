@@ -49,6 +49,7 @@ namespace Soul
             buttons.Add((new Rect(226, 598, 149, 49), () => "終了", Quit));
             buttons.Add((new Rect(389, 598, 195, 49), () => "初期設定に戻す", () => trial.Bindings = new Controls()));
             buttons.Add((new Rect(598, 598, 212, 49), () => "最初から走る", room.Restart));
+            buttons.Add((new Rect(595, 64, 199, 42), () => "魂・仮想身体", () => Inspecting = true));
             buttons.Add((new Rect(810, 64, 244, 42), () => room.Ready ? "ルーム情報・退出" : "マルチプレイ",
                 () => rooms = true));
             buttons.Add((new Rect(824, 598, 230, 49), () => "再開", () => trial.Pause(false)));
@@ -126,9 +127,11 @@ namespace Soul
             UpdateLayout();
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(new Vector3(left, top, 0), Quaternion.identity, Vector3.one * scale);
-            if (trial.Paused && rooms) RoomPanel();
+            if (trial.Profile.Code == 0) Questionnaire();
+            else if (Inspecting) BodyPanel();
+            else if (trial.Paused && rooms) RoomPanel();
             else if (trial.Paused) Menu();
-            else { Status(); RoomOverlay(); }
+            else { Status(); RoomOverlay(); SoulOverlay(); }
             GUI.matrix = previous;
         }
 
@@ -187,7 +190,7 @@ namespace Soul
             RectFill(185, 40, 910, 640, Ink, .97f);
             RectFill(185, 40, 910, 4, Mint);
             Text(225, 64, 370, 46, "操作設定", 30);
-            Text(470, 65, 313, 45, room.Ready ? "ONLINE  /  ルームは進行中" : "BAY  07     /     PAUSED",
+            Text(363, 65, 217, 45, room.Ready ? "ルームは進行中" : "BAY  07    /    PAUSED",
                 15, Mint, TextAnchor.MiddleRight);
             Text(226, 109, 829, 30, Waiting ? "割り当てるキーまたはマウスボタンを押してください" :
                 "ボタンを選んでキーを入力すると自動保存します。重複時は割り当てを交換します。", 15, Muted);

@@ -18,6 +18,7 @@ namespace Soul
         public void ConnectionChanged()
         {
             CancelBinding();
+            Inspecting = false;
             rooms = !room.Ready;
             entered = "";
         }

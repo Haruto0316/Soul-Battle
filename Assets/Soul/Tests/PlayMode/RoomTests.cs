@@ -26,11 +26,11 @@ namespace Soul.Tests
         public void StaleOrInvalidControlsDoNotReplaceValidInput()
         {
             var source = Create();
-            var seat = new RoomWire.Seat(1, source.Tune, 0);
+            var seat = new RoomWire.Seat(1, source.Tune, 0, 2);
             void Input(uint number, int forward, double arrival)
             {
-                var bytes = new DataStreamWriter(18, Allocator.Temp);
-                RoomWire.WriteControl(ref bytes, number, new InputFrame { Forward = forward }, source.Player, 0, 0);
+                var bytes = new DataStreamWriter(22, Allocator.Temp);
+                RoomWire.WriteControl(ref bytes, number, new InputFrame { Forward = forward }, source.Player, 0, 0, 1.6f);
                 var data = new DataStreamReader(bytes.AsNativeArray());
                 Assert.AreEqual(RoomWire.Control, data.ReadByte());
                 seat.Receive(ref data, arrival);
@@ -51,6 +51,8 @@ namespace Soul.Tests
         {
             var first = Create();
             var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(84);
             using var host = new RoomSession(first, 17983);
             using var guest = new RoomSession(second, 17983);
             host.Open(true, false);
@@ -66,6 +68,12 @@ namespace Soul.Tests
             Assert.AreEqual(2, host.Count);
             Assert.AreEqual(2, guest.Count);
             Assert.AreEqual(1, guest.Self);
+            Assert.AreEqual(Passive.Map, guest.Player(0).Profile.Ability);
+            Assert.AreEqual(Passive.Awareness, host.Player(1).Profile.Ability);
+            Assert.Greater(host.Player(1).Body.SpeedFactor, first.Body.SpeedFactor);
+            host.Player(1).Body.Damage(Module.Drive, 40);
+            yield return Pump(host, guest, () => second.Body.Integrity(Module.Drive) == 0);
+            Assert.AreEqual(host.Player(1).Body.Remaining, second.Body.Remaining);
             Assert.AreNotEqual(first.Player.Position.X, second.Player.Position.X);
             second.Keyboard.Press("W", second.Bindings);
             second.Keyboard.Press("LeftCtrl", second.Bindings);
@@ -82,6 +90,7 @@ namespace Soul.Tests
             Assert.IsNull(host.Player(1));
             guest.Open(false, false, host.Code);
             yield return Pump(host, guest, () => guest.Ready);
+            Assert.AreEqual(84, host.Player(1).Profile.Code);
             host.Stop();
             yield return Pump(host, guest, () => !guest.Active);
             Assert.IsTrue(second.Paused);

@@ -134,12 +134,55 @@ static class Checks
         Check(t.Stage == 0 && t.Time == 0 && t.Player.Position.Length == 0, "restart");
     }
 
+    static void SoulChecks()
+    {
+        Check(Aptitude.Limit(-1) == 0 && Aptitude.Limit(0) == 0 && Aptitude.Limit(100) == 100 &&
+            Aptitude.Limit(500) == 500 && Aptitude.Limit(501) == 500, "soul limits");
+        bool budget = true;
+        for (int code = 1; code <= Aptitude.Patterns; code++)
+        {
+            var p = new Aptitude(tune, (byte)code);
+            double total = (p.Maximum - 100.0) / tune.Soul.SoulStep + (p.SpeedFactor - 1) / tune.Soul.SpeedStep +
+                (p.ViewAngle - tune.FieldOfView) / tune.Soul.ViewStep + (p.JumpHeight - tune.Jump) / tune.Soul.JumpStep;
+            budget &= Enum.IsDefined(typeof(Passive), p.Ability) && Close(total, p.Ability == Passive.None ? 1 : 0);
+        }
+        Check(budget, "equal budget for all 243 profiles");
+        var t = Game();
+        t.Diagnose(Aptitude.Encode(new[] { 1, 0, 0, 0, 2 }));
+        Check(t.Body.Remaining < 100 && t.Profile.Ability == Passive.Awareness, "tradeoff and awareness");
+        Hold(t, "W", 120);
+        Check(t.Player.Position.Z > tune.Walk, "speed bonus affects movement");
+        bool locked = false;
+        try { t.Diagnose(1); } catch (InvalidOperationException) { locked = true; }
+        Check(locked, "locked diagnosis");
+        var b = t.Body;
+        Check(!b.Spend(-1) && !b.Spend(501) && b.Spend(10) &&
+            b.Integrity(Module.Drive) == tune.Soul.Durability(Module.Drive), "spending independent of durability");
+        b.Damage(Module.Drive, 500);
+        int after = b.Remaining;
+        b.Damage(Module.Drive, 5);
+        Hold(t, "W", 240);
+        Check(b.Remaining == after && after < t.Profile.Maximum - 10 && t.Player.Speed < tune.Walk,
+            "broken drive, no recovery or repeated loss");
+        b.Damage(Module.Lift, 500);
+        b.Damage(Module.Sensor, 500);
+        Check(b.JumpHeight < tune.Jump && b.ViewAngle < tune.FieldOfView, "lift and sensor penalties");
+        V position = t.Player.Position;
+        b.Spend(b.Remaining);
+        Hold(t, "D", 60);
+        Check(b.Out && (position - t.Player.Position).Length == 0, "elimination");
+        t.Reset();
+        Check(t.Body.Remaining == t.Profile.Maximum && t.Profile == b.Profile &&
+            t.Body.Integrity(Module.Drive) == tune.Soul.Durability(Module.Drive), "new run preserves profile only");
+    }
+
     static void Main(string[] args)
     {
         tune = new Tuning(File.ReadAllText(args[0]));
         Movement();
         Settings();
         CourseRun();
+        SoulChecks();
         Console.WriteLine("{0} checks passed", passed);
     }
 }

@@ -25,6 +25,7 @@ namespace Soul
             var network = app.Room;
             var trial = app.Game;
             bool host = code == "host";
+            app.BeginCourse(host ? (byte)2 : (byte)84);
             bool advertised = false, moving = false, verified = false;
             double deadline = Time.realtimeSinceStartupAsDouble + 85;
             double completeAt = 0;
@@ -44,6 +45,8 @@ namespace Soul
                     trial.Keyboard.Press(trial.Bindings[Command.Forward], trial.Bindings);
                 }
                 if (!verified && moving && network.Count == 2 &&
+                    network.Player(0).Profile.Code == 2 && network.Player(1).Profile.Code == 84 &&
+                    network.Player(1).Body.SpeedFactor > network.Player(0).Body.SpeedFactor &&
                     network.Player(0).Player.Position.Z > 1 && network.Player(1).Player.Position.Z > 1)
                 {
                     verified = true;

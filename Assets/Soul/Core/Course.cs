@@ -35,6 +35,9 @@ namespace Soul
     public sealed class Trial
     {
         public readonly Tuning Tune;
+        public Aptitude Profile { get; private set; }
+        public VirtualBody Body { get; private set; }
+        public double Aspect = 16.0 / 9;
         public readonly KeyboardState Keyboard = new KeyboardState();
         public Controls Bindings;
         public Motor Player { get; private set; }
@@ -46,17 +49,26 @@ namespace Soul
         bool started;
         readonly V spawn;
 
-        public Trial(Tuning tune, Controls bindings, V spawn = default(V))
+        public Trial(Tuning tune, Controls bindings, V spawn = default(V), byte code = 0)
         {
             this.spawn = spawn;
             Tune = tune;
+            Profile = new Aptitude(tune, code);
             Bindings = bindings;
+            Reset();
+        }
+
+        public void Diagnose(byte code)
+        {
+            if (Profile.Code != 0 || code == 0) throw new InvalidOperationException("Diagnosis already locked or missing");
+            Profile = new Aptitude(Tune, code);
             Reset();
         }
 
         public void Reset()
         {
-            Player = new Motor(Tune, Course.Solids, spawn);
+            Body = new VirtualBody(Tune, Profile);
+            Player = new Motor(Tune, Course.Solids, spawn, Body);
             started = false;
             Stage = 0;
             Time = 0;
@@ -85,6 +97,7 @@ namespace Soul
         // The host supplies held inputs, consuming a jump edge only once.
         public void Advance(double seconds, InputFrame? command)
         {
+            if (Body.Out) return;
             accumulator += Math.Min(seconds, 0.1);
             while (accumulator + 1e-10 >= Motor.Step)
             {

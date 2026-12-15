@@ -24,10 +24,12 @@ namespace Soul.Tests
             testInput.editorInputBehaviorInPlayMode =
                 InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             InputSystem.settings = testInput;
+            CourseGame.LaunchProfile = 0;
             yield return SceneManager.LoadSceneAsync("Course");
             course = Object.FindFirstObjectByType<CourseGame>();
             Assert.That(course, Is.Not.Null);
             course.Game.Bindings = new Controls();
+            if (course.Game.Profile.Code == 0) course.BeginCourse(2);
             course.Game.Reset();
         }
 
@@ -163,9 +165,82 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator AnswerAtLaunchInspectAndReload()
+        {
+            const string hint = "soul.hints", pref = "controls.v1";
+            bool hadHints = PlayerPrefs.HasKey(hint), hadControls = PlayerPrefs.HasKey(pref);
+            int savedHints = PlayerPrefs.GetInt(hint, 1);
+            string savedControls = PlayerPrefs.GetString(pref);
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            Mouse mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                CourseGame.LaunchProfile = 0;
+                yield return SceneManager.LoadSceneAsync("Course");
+                course = Object.FindFirstObjectByType<CourseGame>();
+                Trial game = course.Game;
+                game.Bindings = new Controls();
+                Assert.IsTrue(game.Paused);
+                yield return Tap(keyboard, Key.Escape);
+                Assert.IsTrue(game.Paused);
+                yield return Click(mouse, 546, 110);
+                Assert.AreEqual(1 - savedHints, PlayerPrefs.GetInt(hint));
+                yield return Click(mouse, 298, 376);
+                yield return Tap(keyboard, Key.Digit2);
+                yield return Tap(keyboard, Key.Digit1);
+                yield return Tap(keyboard, Key.Digit1);
+                yield return Tap(keyboard, Key.Digit3);
+                Assert.IsTrue(game.Paused);
+                yield return Tap(keyboard, Key.Enter);
+                Assert.IsFalse(game.Paused);
+                Assert.AreEqual(Passive.Awareness, game.Profile.Ability);
+                Assert.Greater(course.View.fieldOfView, game.Tune.FieldOfView);
+                Assert.Less(game.Body.Remaining, 100);
+                yield return Tap(keyboard, Key.Escape);
+                yield return Click(mouse, 700, 84);
+                yield return Click(mouse, 850, 419);
+                yield return Click(mouse, 850, 419);
+                Assert.Less(course.View.fieldOfView, game.Tune.FieldOfView);
+                yield return Click(mouse, 792, 486);
+                Assert.IsTrue(game.Body.Out);
+                yield return Click(mouse, 792, 569);
+                Assert.IsFalse(game.Body.Out);
+                Assert.AreEqual(game.Profile.Maximum, game.Body.Remaining);
+                yield return SceneManager.LoadSceneAsync("Course");
+                var restored = Object.FindFirstObjectByType<CourseGame>();
+                Assert.AreEqual(game.Profile.Code, restored.Game.Profile.Code);
+                Assert.IsFalse(restored.Game.Paused);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.RemoveDevice(keyboard);
+                if (hadHints) PlayerPrefs.SetInt(hint, savedHints);
+                else PlayerPrefs.DeleteKey(hint);
+                if (hadControls) PlayerPrefs.SetString(pref, savedControls);
+                else PlayerPrefs.DeleteKey(pref);
+                PlayerPrefs.Save();
+            }
+        }
+
+        [Test]
+        public void AwarenessChecksDirectionAndCover()
+        {
+            var observer = course.Game;
+            var target = new Trial(observer.Tune, new Controls(), new V(0, 0, 5), 3);
+            Assert.IsTrue(CourseHud.Visible(observer, target));
+            observer.Player.Aim(System.Math.PI, 0);
+            Assert.IsFalse(CourseHud.Visible(observer, target));
+            observer.Player.Aim(0, 0);
+            var behindWall = new Trial(observer.Tune, new Controls(), new V(9, 0, 36), 3);
+            observer.Player.Aim(.32, 0);
+            Assert.IsFalse(CourseHud.Visible(observer, behindWall));
+        }
+
+        [UnityTest]
         public IEnumerator JoinFromMenuAndSeeHostLeave()
         {
-            using var host = new RoomSession(new Trial(course.Game.Tune, new Controls()));
+            using var host = new RoomSession(new Trial(course.Game.Tune, new Controls(), code: 3));
             Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
             Mouse mouse = InputSystem.AddDevice<Mouse>();
             const string pref = "controls.v1";
