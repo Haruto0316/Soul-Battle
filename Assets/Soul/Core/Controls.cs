@@ -102,10 +102,12 @@ namespace Soul
     public sealed class Tuning
     {
         public readonly SoulRules Soul;
+        public readonly AbilityBook Abilities;
         public readonly double Walk, Dash, Crouch, Jump, Gravity, CameraDistance, FieldOfView;
 
-        public Tuning(string source)
+        public Tuning(string source, string abilities)
         {
+            Abilities = new AbilityBook(abilities);
             var values = new Dictionary<string, double>();
             foreach (string raw in source.Split('\n'))
             {
@@ -136,16 +138,21 @@ namespace Soul
     {
         public int Side, Forward;
         public bool Jump, Dash, Crouch;
+        public byte Actions, Held;
+        public bool Cancel;
     }
 
     public sealed class KeyboardState
     {
         readonly HashSet<string> held = new HashSet<string>();
         bool jump, dash, crouch;
+        byte actions;
 
         public void Press(string key, Controls controls)
         {
             if (!held.Add(key)) return;
+            for (int i = 0; i < 7; i++)
+                if (key == controls[Command.Slot1 + i]) actions |= (byte)(1 << i);
             if (key == controls[Command.Jump]) jump = true;
             if (key == controls[Command.Dash]) dash = !dash;
             if (key == controls[Command.Crouch]) crouch = !crouch;
@@ -156,12 +163,15 @@ namespace Soul
         public void Clear()
         {
             held.Clear();
+            actions = 0;
             jump = dash = crouch = false;
         }
 
         public InputFrame Consume(Controls c)
         {
             var input = new InputFrame {
+                Actions = actions,
+                Held = (byte)((held.Contains(c[Command.UseLeft]) ? 1 : 0) | (held.Contains(c[Command.UseRight]) ? 2 : 0)),
                 Side = (held.Contains(c[Command.Right]) ? 1 : 0) - (held.Contains(c[Command.Left]) ? 1 : 0),
                 Forward = (held.Contains(c[Command.Forward]) ? 1 : 0) - (held.Contains(c[Command.Back]) ? 1 : 0),
                 Dash = c.ToggleDash ? dash : held.Contains(c[Command.Dash]),
@@ -169,6 +179,7 @@ namespace Soul
                 Jump = jump
             };
             jump = false;
+            actions = 0;
             return input;
         }
     }

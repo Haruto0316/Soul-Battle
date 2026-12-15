@@ -49,6 +49,7 @@ namespace Soul
             buttons.Add((new Rect(226, 598, 149, 49), () => "終了", Quit));
             buttons.Add((new Rect(389, 598, 195, 49), () => "初期設定に戻す", () => trial.Bindings = new Controls()));
             buttons.Add((new Rect(598, 598, 212, 49), () => "最初から走る", room.Restart));
+            buttons.Add((new Rect(392, 64, 187, 42), () => "能力装備", OpenEquipment));
             buttons.Add((new Rect(595, 64, 199, 42), () => "魂・仮想身体", () => Inspecting = true));
             buttons.Add((new Rect(810, 64, 244, 42), () => room.Ready ? "ルーム情報・退出" : "マルチプレイ",
                 () => rooms = true));
@@ -98,6 +99,18 @@ namespace Soul
 
         static void RectFill(float x, float y, float w, float h, int color, float alpha = 1)
         {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (previewSurface != null)
+            {
+                previewSurface.SetPass(0);
+                GL.Begin(GL.QUADS);
+                GL.Color(Tint(color, alpha));
+                GL.Vertex3(x,y,0); GL.Vertex3(x+w,y,0);
+                GL.Vertex3(x+w,y+h,0); GL.Vertex3(x,y+h,0);
+                GL.End();
+                return;
+            }
+#endif
             GUI.color = Tint(color, alpha);
             GUI.DrawTexture(new Rect(x, y, w, h), Texture2D.whiteTexture);
             GUI.color = Color.white;
@@ -106,6 +119,13 @@ namespace Soul
         void Text(float x, float y, float width, float height, string text, int size,
             int color = Paper, TextAnchor align = TextAnchor.MiddleLeft, bool bold = true)
         {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (previewSurface != null)
+            {
+                PreviewText(x, y, width, height, text, size, color, align, bold);
+                return;
+            }
+#endif
             style.fontSize = size;
             style.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             style.normal.textColor = Tint(color);
@@ -127,12 +147,18 @@ namespace Soul
             UpdateLayout();
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(new Vector3(left, top, 0), Quaternion.identity, Vector3.one * scale);
+            DrawPanels();
+            GUI.matrix = previous;
+        }
+
+        void DrawPanels()
+        {
             if (trial.Profile.Code == 0) Questionnaire();
+            else if (Equipping) EquipmentPanel();
             else if (Inspecting) BodyPanel();
             else if (trial.Paused && rooms) RoomPanel();
             else if (trial.Paused) Menu();
-            else { Status(); RoomOverlay(); SoulOverlay(); }
-            GUI.matrix = previous;
+            else { Status(); RoomOverlay(); SoulOverlay(); AbilityOverlay(); }
         }
 
         void Status()
@@ -190,12 +216,10 @@ namespace Soul
             RectFill(185, 40, 910, 640, Ink, .97f);
             RectFill(185, 40, 910, 4, Mint);
             Text(225, 64, 370, 46, "操作設定", 30);
-            Text(363, 65, 217, 45, room.Ready ? "ルームは進行中" : "BAY  07    /    PAUSED",
-                15, Mint, TextAnchor.MiddleRight);
             Text(226, 109, 829, 30, Waiting ? "割り当てるキーまたはマウスボタンを押してください" :
                 "ボタンを選んでキーを入力すると自動保存します。重複時は割り当てを交換します。", 15, Muted);
             Text(226, 147, 361, 27, "基本操作", 16, Mint);
-            Text(659, 147, 400, 27, "能力操作  /  Phase 4 で使用予定", 16, Muted);
+            Text(659, 147, 400, 27, room.Ready ? "能力操作   /   ルーム進行中" : "能力操作", 16, Mint);
             for (int i = 0; i < buttons.Count; i++)
             {
                 var button = buttons[i];

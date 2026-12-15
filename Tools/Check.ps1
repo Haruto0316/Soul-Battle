@@ -25,5 +25,5 @@ $exe = Join-Path $build 'Checks.exe'
 $core = Get-ChildItem -Path "$root\Assets\Soul\Core\*.cs"
 & $compiler /nologo /warnaserror /codepage:65001 "/out:$exe" $core.FullName "$PSScriptRoot\Check.cs"
 if ($LASTEXITCODE) { throw 'Compilation failed' }
-& $exe "$root\Assets\Soul\Resources\Movement.txt"
+& $exe "$root\Assets\Soul\Resources\Movement.txt" "$root\Assets\Soul\Resources\Abilities.txt"
 if ($LASTEXITCODE) { throw 'Tests failed' }

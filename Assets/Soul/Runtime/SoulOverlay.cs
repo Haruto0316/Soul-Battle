@@ -20,7 +20,7 @@ namespace Soul
                 if (depth < .04 || Math.Abs(ray.Dot(up)) > depth * slope ||
                     Math.Abs(ray.Dot(right)) > depth * slope * observer.Aspect) continue;
                 bool clear = true;
-                foreach (Block block in Course.Solids)
+                foreach (Block block in observer.Player.Solids)
                     if (block.CameraFraction(eye, ray) < 1) { clear = false; break; }
                 if (clear) return true;
             }

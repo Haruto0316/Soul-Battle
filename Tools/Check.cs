@@ -176,13 +176,92 @@ static class Checks
             t.Body.Integrity(Module.Drive) == tune.Soul.Durability(Module.Drive), "new run preserves profile only");
     }
 
+    static void Tap(Trial t, params string[] keys)
+    {
+        foreach (string key in keys) t.Keyboard.Press(key, t.Bindings);
+        foreach (string key in keys) t.Keyboard.Release(key);
+        t.Advance(Motor.Step);
+    }
+
+    static void WaitFor(Trial t, double seconds)
+    {
+        for (int i = 0; i < seconds * 120; i++) t.Advance(Motor.Step);
+    }
+
+    static void Powers()
+    {
+        var t = Game();
+        int pack = t.Powers.Layout;
+        Check(!t.Equip(0) && Loadout.Replace(pack, 1, Ability.Shield) == pack, "same-hand duplicate refused");
+        Check(t.Equip(Loadout.Replace(pack, 3, Ability.Shield)), "same ability on opposite hands");
+        Tap(t, "Mouse1", "Mouse2");
+        Check(t.Powers.Slots[0].Active && t.Powers.Slots[3].Active && t.Body.Remaining == 88, "simultaneous independent shields");
+        t.Powers.Feedback(40);
+        Check(!t.Powers.Slots[0].Active && t.Powers.Slots[3].Amount == 32 && t.Body.Remaining == 88, "shield absorbs before body");
+        Tap(t, "Mouse1");
+        Check(!t.Powers.Slots[0].Active && t.Body.Remaining == 88, "broken shield unavailable");
+        WaitFor(t, 3.1);
+        Tap(t, "Mouse1");
+        Check(t.Powers.Slots[0].Active, "shield reuse");
+        t.Equip(pack);
+        Tap(t, "D2");
+        Check(t.Powers.Selected(0).Def.Id == Ability.Blade && t.Powers.Selected(1).Def.Id == Ability.Asteroid &&
+            t.Body.Remaining == 100 && t.Powers.Score == 0, "selection has no activation");
+        Tap(t, "Mouse1", "Mouse2");
+        Check(t.Powers.Score == 30 && t.Body.Remaining == 93, "two short taps in one frame");
+        WaitFor(t, .7);
+        Hold(t, "Mouse2", 120);
+        Check(t.Body.Remaining == 93 && t.Powers.Hands[1].Level == 3, "hold to choose output");
+        Tap(t);
+        Check(t.Body.Remaining == 75 && t.Powers.Score == 66 && t.Body.Integrity(Module.Drive) == 28, "full output and third hit feedback");
+        t.Reset();
+        Hold(t, "Mouse2", 60);
+        Tap(t);
+        Check(t.Powers.Score == 24 && t.Body.Remaining == 92, "medium output");
+        t.Reset();
+        Hold(t, "Mouse2", 60);
+        Tap(t, "E", "D2");
+        Check(t.Body.Remaining == 100 && t.Powers.Focus == 1, "switch cancels charging");
+        Hold(t, "Mouse2", 260);
+        Check(t.Powers.Slots[4].Amount == 0 && t.Powers.Score == 60, "continuous ability stops at empty");
+        Tap(t, "R");
+        Tap(t, "Mouse2");
+        Check(t.Powers.Slots[4].Reloading && t.Powers.Slots[4].Amount == 0, "cannot activate during reload");
+        Tap(t, "D3");
+        Tap(t, "Mouse2");
+        Check(t.Powers.Slots[5].Amount == 2 && t.Powers.Slots[4].Reloading, "independent long-range capacity");
+        WaitFor(t, 1.7);
+        Check(t.Powers.Slots[4].Amount == 12 && t.Powers.Slots[5].Amount == 2, "reload follows its own slot");
+        t.Reset();
+        Tap(t, "D3", "Mouse1");
+        Hold(t, "W", 120);
+        Check(t.Powers.Slots[2].Active && t.Player.Position.Z < 2.7, "placed wall blocks movement");
+        WaitFor(t, 7.1);
+        Hold(t, "W", 60);
+        Check(t.Player.Position.Z > 3 && !t.Powers.Slots[2].Active, "wall expires");
+        t.Reset();
+        Tap(t, "Space");
+        Tap(t, "D3", "Mouse1");
+        Check(!t.Powers.Slots[2].Active && t.Body.Remaining == 100, "invalid placement costs nothing");
+        t.Equip(Loadout.Replace(pack, 0, Ability.Scorpion));
+        Tap(t, "Mouse1");
+        bool wide = t.Powers.Hands[0].Wide;
+        WaitFor(t, .6);
+        Tap(t, "Mouse1");
+        Check(wide && !t.Powers.Hands[0].Wide && t.Powers.Score == 32, "shape alternates");
+        t.Body.Spend(t.Body.Remaining-1);
+        Tap(t, "Mouse2");
+        Check(t.Body.Remaining == 1 && t.Powers.Hands[1].Serial == 0, "insufficient soul");
+    }
+
     static void Main(string[] args)
     {
-        tune = new Tuning(File.ReadAllText(args[0]));
+        tune = new Tuning(File.ReadAllText(args[0]), File.ReadAllText(args[1]));
         Movement();
         Settings();
         CourseRun();
         SoulChecks();
+        Powers();
         Console.WriteLine("{0} checks passed", passed);
     }
 }

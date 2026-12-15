@@ -19,6 +19,7 @@ namespace Soul
         {
             CancelBinding();
             Inspecting = false;
+            Equipping = false;
             rooms = !room.Ready;
             entered = "";
         }
@@ -115,7 +116,7 @@ namespace Soul
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
                 Trial other = room.Player(i);
-                if (other == null || other == trial) continue;
+                if (other == null || other == trial || other.Body.Out) continue;
                 Vector3 p = view.WorldToScreenPoint(Parts.Point(other.Player.Eye) + Vector3.up * .48f);
                 if (p.z < .1f) continue;
                 float x = (p.x - left) / scale, y = (Screen.height - p.y - top) / scale;

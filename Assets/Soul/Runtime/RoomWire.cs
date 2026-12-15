@@ -10,8 +10,8 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5503;
-        public const int PoseBytes = 56;
+        public const uint Protocol = 0x534f5504;
+        public const int PoseBytes = 94, ControlBytes = 30;
 
         public static bool ValidCode(string code)
         {
@@ -21,30 +21,33 @@ namespace Soul
             return true;
         }
 
-        public static void WriteHello(ref DataStreamWriter w, string code, ulong session, byte profile)
+        public static void WriteHello(ref DataStreamWriter w, string code, ulong session, byte profile, int layout)
         {
             w.WriteByte(Hello);
             w.WriteUInt(Protocol);
             w.WriteULong(session);
             w.WriteByte(profile);
+            w.WriteInt(layout);
             foreach (char c in code) w.WriteByte((byte)c);
         }
 
-        public static bool Accept(ref DataStreamReader r, string code, out ulong session, out byte profile)
+        public static bool Accept(ref DataStreamReader r, string code, out ulong session, out byte profile, out int layout)
         {
+            layout = 0;
             session = 0;
             profile = 0;
-            if (r.Length != 14 + code.Length || r.ReadUInt() != Protocol) return false;
+            if (r.Length != 18 + code.Length || r.ReadUInt() != Protocol) return false;
             session = r.ReadULong();
             profile = r.ReadByte();
-            if (profile == 0 || profile > Aptitude.Patterns) return false;
+            layout = r.ReadInt();
+            if (profile == 0 || profile > Aptitude.Patterns || !Loadout.Valid(layout)) return false;
             foreach (char c in code) if (r.ReadByte() != c) return false;
             return true;
         }
 
         // Duplicated input packets repeat the same edge counters, never a second jump.
         public static void WriteControl(ref DataStreamWriter w, uint sequence, InputFrame input,
-            Motor player, byte jump, byte reset, float aspect)
+            Motor player, byte jump, byte reset, float aspect, byte[] actions)
         {
             w.WriteByte(Control);
             w.WriteUInt(sequence);
@@ -56,6 +59,8 @@ namespace Soul
             w.WriteFloat((float)player.Yaw);
             w.WriteFloat((float)player.Pitch);
             w.WriteFloat(aspect);
+            w.WriteByte((byte)(input.Held | (input.Cancel ? 4 : 0)));
+            for (int i = 0; i < 7; i++) w.WriteByte(actions[i]);
         }
 
         public sealed class Seat
@@ -66,6 +71,7 @@ namespace Soul
             InputFrame held;
             uint sequence;
             byte lastJump, lastReset;
+            readonly byte[] counters = new byte[7];
 
             public Seat(byte id, Tuning tune, double now, byte profile)
             {
@@ -79,18 +85,27 @@ namespace Soul
 
             public void Receive(ref DataStreamReader r, double now)
             {
-                if (r.Length != 22) return;
+                if (r.Length != ControlBytes) return;
                 uint next = r.ReadUInt();
                 int side = r.ReadByte() - 1, forward = r.ReadByte() - 1;
                 byte flags = r.ReadByte(), jump = r.ReadByte(), reset = r.ReadByte();
                 float yaw = r.ReadFloat(), pitch = r.ReadFloat();
                 float aspect = r.ReadFloat();
-                if (next <= sequence || side > 1 || forward > 1 || flags > 3 || !(aspect >= .1f && aspect <= 10) ||
+                byte buttons = r.ReadByte();
+                if (next <= sequence || side > 1 || forward > 1 || flags > 3 || buttons > 7 || !(aspect >= .1f && aspect <= 10) ||
                     !(Math.Abs(yaw) <= 6.29f && Math.Abs(pitch) <= 1.26f)) return;
                 sequence = next;
                 Received = now;
-                if (lastReset != reset) Game.Reset();
+                if (lastReset != reset) { Game.Reset(); held = default; }
+                byte edges = held.Actions;
+                for (int i = 0; i < 7; i++)
+                {
+                    byte count = r.ReadByte();
+                    if (counters[i] != count) edges |= (byte)(1 << i);
+                    counters[i] = count;
+                }
                 held = new InputFrame { Side = side, Forward = forward, Dash = (flags & 1) != 0,
+                    Actions = edges, Held = (byte)(buttons & 3), Cancel = (buttons & 4) != 0,
                     Crouch = (flags & 2) != 0, Jump = held.Jump || lastJump != jump };
                 lastJump = jump;
                 lastReset = reset;
@@ -100,9 +115,10 @@ namespace Soul
 
             public void Tick(double now, double inputTimeout)
             {
-                if (now - Received > inputTimeout) held = default;
+                if (now - Received > inputTimeout) held = new InputFrame { Cancel = true };
                 Game.Advance(Motor.Step, held);
                 held.Jump = false;
+                held.Actions = 0;
             }
         }
 
@@ -120,6 +136,7 @@ namespace Soul
             var p = trial.Player;
             w.WriteByte((byte)id);
             w.WriteByte(trial.Profile.Code);
+            PowerWire.Write(ref w, trial.Powers);
             w.WriteFloat((float)trial.Aspect);
             w.WriteUShort((ushort)trial.Body.Remaining);
             for (int i = 0; i < 3; i++) w.WriteUShort((ushort)trial.Body.Integrity((Module)i));
@@ -135,6 +152,7 @@ namespace Soul
 
         public static bool ReadPose(ref DataStreamReader r, Trial trial, bool own)
         {
+            if (!PowerWire.Read(ref r, trial.Powers)) return false;
             float aspect = r.ReadFloat();
             if (!(aspect >= .1f && aspect <= 10) ||
                 !trial.Body.ApplySnapshot(r.ReadUShort(), r.ReadUShort(), r.ReadUShort(), r.ReadUShort())) return false;

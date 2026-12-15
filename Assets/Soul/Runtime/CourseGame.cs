@@ -21,13 +21,16 @@ namespace Soul
         Runner runner;
         Material sky;
         CourseHud hud;
+        EnergyView energy;
         float clock;
         bool ignoreDelta;
+        bool preview = false;
 
         void Awake()
         {
-            var tune = new Tuning(Resources.Load<TextAsset>("Movement").text);
+            var tune = new Tuning(Resources.Load<TextAsset>("Movement").text, Resources.Load<TextAsset>("Abilities").text);
             Game = new Trial(tune, Controls.Parse(PlayerPrefs.GetString(SaveKey, "")), code: LaunchProfile);
+            Game.Equip(PlayerPrefs.GetInt(CourseHud.EquipmentKey, Loadout.Initial));
             if (LaunchProfile == 0) Game.Pause(true);
             background = Application.runInBackground;
             Room = new RoomSession(Game);
@@ -35,10 +38,65 @@ namespace Soul
             Harbor.Build(parts, transform);
             runner = new Runner(parts, transform);
             SetUpView();
+            energy = new EnergyView(transform, View, tune.Abilities);
             hud = new CourseHud(Game, Room, View);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            preview = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
+#endif
             RefreshView();
             Capture();
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (preview) StartCoroutine(PreviewAbilities());
+#endif
         }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        void DrawPreview(string captureName)
+        {
+            var rt = RenderTexture.GetTemporary(1280, 720, 24);
+            var prior = RenderTexture.active;
+            var pixels = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            try
+            {
+                View.targetTexture = rt;
+                View.Render();
+                RenderTexture.active = rt;
+                GL.PushMatrix();
+                GL.LoadPixelMatrix(0, rt.width, rt.height, 0);
+                try { hud.DrawOffscreen(); }
+                finally { GL.PopMatrix(); }
+                pixels.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                pixels.Apply();
+                System.IO.File.WriteAllBytes(captureName, pixels.EncodeToPNG());
+            }
+            finally
+            {
+                View.targetTexture = null;
+                RenderTexture.active = prior;
+                RenderTexture.ReleaseTemporary(rt);
+                Destroy(pixels);
+            }
+        }
+
+        System.Collections.IEnumerator PreviewAbilities()
+        {
+            // Standalone visual check using the real HUD and camera.
+            string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../.."));
+            Application.runInBackground = background = true;
+            BeginCourse(2);
+            Game.Bindings = new Controls();
+            Game.Equip(Loadout.Initial);
+            Game.Keyboard.Press("Mouse1", Game.Bindings);
+            Game.Keyboard.Press("Mouse2", Game.Bindings);
+            yield return new WaitForSecondsRealtime(.65f);
+            DrawPreview(System.IO.Path.Combine(path, "ability-course.png"));
+            Game.Pause(true);
+            hud.OpenEquipment();
+            yield return null;
+            DrawPreview(System.IO.Path.Combine(path, "ability-menu.png"));
+            Application.Quit();
+        }
+#endif
 
         void SetUpView()
         {
@@ -98,7 +156,7 @@ namespace Soul
 
         void Capture()
         {
-            if (Application.isBatchMode) return;
+            if (Application.isBatchMode || preview) return;
             Cursor.lockState = Game.Paused ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = Game.Paused;
             ignoreDelta = true;
@@ -106,7 +164,7 @@ namespace Soul
 
         void OnApplicationFocus(bool focus)
         {
-            if (Game == null || Application.isBatchMode) return;
+            if (Game == null || Application.isBatchMode || preview) return;
             if (!focus)
             {
                 Game.Pause(true);
@@ -135,6 +193,13 @@ namespace Soul
             {
                 byte profile = hud.Answer(key);
                 if (profile != 0) BeginCourse(profile);
+                return;
+            }
+            if (hud.Equipping)
+            {
+                hud.EquipmentInput(key);
+                RefreshView();
+                Capture();
                 return;
             }
             if (hud.Inspecting)
@@ -188,7 +253,7 @@ namespace Soul
         void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null)
+            if (!preview && keyboard != null)
             {
                 foreach (var k in keyboard.allKeys)
                 {
@@ -198,7 +263,7 @@ namespace Soul
                 }
             }
             var mouse = Mouse.current;
-            if (mouse != null)
+            if (!preview && mouse != null)
             {
                 ReadButton(mouse.leftButton, "Mouse1");
                 ReadButton(mouse.rightButton, "Mouse2");
@@ -231,6 +296,11 @@ namespace Soul
             }
         }
 
+        void LateUpdate()
+        {
+            energy.Draw(Game, clock);
+        }
+
         void OnGUI()
         {
             if (Event.current.type == EventType.Repaint && Game != null)
@@ -240,6 +310,7 @@ namespace Soul
         void OnDestroy()
         {
             Room?.Dispose();
+            energy?.Dispose();
             Application.runInBackground = background;
             if (parts != null) parts.Dispose();
             if (sky != null) Destroy(sky);

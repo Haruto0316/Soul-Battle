@@ -52,6 +52,7 @@ namespace Soul
         double began, lastRoster, sendAt, accumulator;
         uint sequence, received;
         byte jumps, resets;
+        readonly byte[] actions = new byte[7];
         public bool Active { get; private set; }
         public bool Ready { get; private set; }
         public bool Host { get; private set; }
@@ -84,6 +85,7 @@ namespace Soul
             Code = host ? "" : code;
             sequence = received = 0;
             jumps = resets = 0;
+            Array.Clear(actions, 0, actions.Length);
             SentBytes = ReceivedBytes = 0;
             samples = 0;
             MeanUpdateMs = 0;
@@ -161,6 +163,7 @@ namespace Soul
             Status = "接続済み";
             local.Reset();
             players[Self] = local;
+            local.JoinField(players);
             Count = 1;
         }
 
@@ -180,7 +183,7 @@ namespace Soul
             profiles.Clear();
             pending.Clear();
             Array.Clear(players, 0, Capacity);
-            if (Ready) { local.Reset(); local.Pause(true); }
+            if (Ready) { local.JoinField(null); local.Reset(); local.Pause(true); }
             Active = Ready = false;
             Code = "";
             Count = 0;
@@ -254,14 +257,14 @@ namespace Soul
                 if (type == EventType.Connect && !Host &&
                     driver.BeginSend(reliable, server, out var hello) == 0)
                 {
-                    WriteHello(ref hello, Code, session, local.Profile.Code);
+                    WriteHello(ref hello, Code, session, local.Profile.Code, local.Powers.Layout);
                     Send(ref hello);
                 }
             }
             if (!Ready) return;
             if (Host)
             {
-                if (local.Paused) local.Advance(dt, new InputFrame());
+                if (local.Paused) local.Advance(dt, new InputFrame { Cancel = true });
                 else local.Advance(dt);
                 accumulator += Math.Min(dt, .1);
                 while (accumulator >= Motor.Step)
@@ -278,11 +281,13 @@ namespace Soul
             else
             {
                 if (now - lastRoster > tuning.rosterTimeoutSeconds) { Stop("同期がタイムアウトしました"); return; }
-                var input = local.Paused ? default : local.Keyboard.Consume(local.Bindings);
+                var input = local.Paused ? new InputFrame { Cancel = true } : local.Keyboard.Consume(local.Bindings);
                 if (input.Jump) jumps++;
+                for (int i = 0; i < actions.Length; i++)
+                    if ((input.Actions & (1 << i)) != 0) actions[i]++;
                 if (now >= sendAt && driver.BeginSend(server, out var writer) == 0)
                 {
-                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect);
+                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect, actions);
                     Send(ref writer);
                 }
             }
@@ -305,7 +310,7 @@ namespace Soul
                 return;
             }
             if (!pending.ContainsKey(c) || kind != Hello) return;
-            if (!Ready || Count >= Capacity || !Accept(ref data, Code, out ulong id, out byte profile) ||
+            if (!Ready || Count >= Capacity || !Accept(ref data, Code, out ulong id, out byte profile, out int layout) ||
                 (profiles.TryGetValue(id, out byte locked) && locked != profile))
             {
                 if (driver.BeginSend(reliable, c, out var decline) == 0)
@@ -320,7 +325,9 @@ namespace Soul
             while (players[slot] != null) slot++;
             profiles[id] = profile;
             Seat seat = new Seat(slot, local.Tune, now, profile);
+            seat.Game.Equip(layout);
             players[slot] = seat.Game;
+            seat.Game.JoinField(players);
             peers.Add(c, seat);
             Count = 1 + peers.Count;
         }
@@ -355,17 +362,24 @@ namespace Soul
                 if (slot >= Capacity || (seen & (1 << slot)) != 0) { Stop("ルーム情報が不正です"); return; }
                 seen |= 1 << slot;
                 byte profile = data.ReadByte();
-                if (profile == 0 || profile > Aptitude.Patterns || (slot == Self && profile != local.Profile.Code))
+                int layout = data.ReadInt();
+                if (!Loadout.Valid(layout) || profile == 0 || profile > Aptitude.Patterns ||
+                    (slot == Self && (profile != local.Profile.Code || layout != local.Powers.Layout)))
                 {
-                    Stop("魂適性が一致しません");
+                    Stop("魂適性または装備が一致しません");
                     return;
                 }
-                if (players[slot]?.Profile.Code != profile)
+                if (players[slot]?.Profile.Code != profile || players[slot].Powers.Layout != layout)
+                {
                     players[slot] = new Trial(local.Tune, new Controls(), code: profile);
+                    players[slot].Equip(layout);
+                    players[slot].JoinField(players);
+                }
                 if (!ReadPose(ref data, players[slot], slot == Self)) { Stop("同期データが不正です"); return; }
             }
             if ((seen & 1) == 0 || (seen & (1 << Self)) == 0) { Stop("参加情報を確認できません"); return; }
             for (int i = 0; i < Capacity; i++) if ((seen & (1 << i)) == 0) players[i] = null;
+            foreach (var player in players) player?.SyncWalls();
             Count = count;
             received = next;
             lastRoster = now;

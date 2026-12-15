@@ -8,7 +8,8 @@ namespace Soul.Tests
 {
     public class RoomTests
     {
-        static Trial Create() => new Trial(new Tuning(Resources.Load<TextAsset>("Movement").text), new Controls());
+        static Trial Create() => new Trial(new Tuning(Resources.Load<TextAsset>("Movement").text,
+            Resources.Load<TextAsset>("Abilities").text), new Controls());
 
         static IEnumerator Pump(RoomSession host, RoomSession guest, System.Func<bool> done)
         {
@@ -29,8 +30,8 @@ namespace Soul.Tests
             var seat = new RoomWire.Seat(1, source.Tune, 0, 2);
             void Input(uint number, int forward, double arrival)
             {
-                var bytes = new DataStreamWriter(22, Allocator.Temp);
-                RoomWire.WriteControl(ref bytes, number, new InputFrame { Forward = forward }, source.Player, 0, 0, 1.6f);
+                var bytes = new DataStreamWriter(RoomWire.ControlBytes, Allocator.Temp);
+                RoomWire.WriteControl(ref bytes, number, new InputFrame { Forward = forward }, source.Player, 0, 0, 1.6f, new byte[7]);
                 var data = new DataStreamReader(bytes.AsNativeArray());
                 Assert.AreEqual(RoomWire.Control, data.ReadByte());
                 seat.Receive(ref data, arrival);
@@ -44,6 +45,38 @@ namespace Soul.Tests
             Assert.AreEqual(1, seat.Received);
             seat.Tick(1.42, .4);
             Assert.AreEqual(0, seat.Game.Player.Speed);
+        }
+
+        [UnityTest]
+        public IEnumerator SyncLockedLoadoutAndSharedWall()
+        {
+            var first = Create();
+            var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(3);
+            int layout = Loadout.Replace(Loadout.Initial, 3, Ability.Scorpion);
+            second.Equip(layout);
+            using var host = new RoomSession(first, 17984);
+            using var guest = new RoomSession(second, 17984);
+            host.Open(true, false);
+            guest.Open(false, false, host.Code);
+            yield return Pump(host, guest, () => guest.Ready);
+            Assert.IsFalse(second.Equip(Loadout.Initial));
+            Assert.AreEqual(layout, host.Player(1).Powers.Layout);
+            foreach (var key in new[] { "D3", "Mouse1", "Mouse2" })
+            {
+                second.Keyboard.Press(key, second.Bindings);
+                second.Keyboard.Release(key);
+            }
+            yield return Pump(host, guest, () => second.Powers.Slots[2].Active && second.Powers.Hands[1].Wide);
+            Assert.AreEqual(87, second.Body.Remaining);
+            Assert.AreEqual(1, host.Player(1).Powers.Hands[0].Serial);
+            Assert.AreEqual(Course.Solids.Length+1, first.Player.Solids.Length);
+            Assert.AreEqual(first.Player.Solids.Length, second.Player.Solids.Length);
+            guest.Stop();
+            yield return Pump(host, guest, () => host.Count == 1);
+            Assert.AreEqual(Course.Solids.Length, first.Player.Solids.Length);
+            Assert.IsTrue(second.Equip(Loadout.Initial));
         }
 
         [UnityTest]

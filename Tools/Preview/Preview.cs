@@ -45,7 +45,8 @@ namespace Preview
             FontFamily = new FontFamily("Yu Gothic UI");
             Content = scene;
             using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Movement")))
-                trial = new Trial(new Tuning(reader.ReadToEnd()), Controls.Parse(!verify && File.Exists(profile) ? File.ReadAllText(profile) : ""));
+            using (var powers = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Abilities")))
+                trial = new Trial(new Tuning(reader.ReadToEnd(), powers.ReadToEnd()), Controls.Parse(!verify && File.Exists(profile) ? File.ReadAllText(profile) : ""));
             scene.Children.Add(new Viewbox { Child = hud, IsHitTestVisible = false });
             scene.Children.Add(menu);
 

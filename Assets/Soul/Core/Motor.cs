@@ -8,7 +8,7 @@ namespace Soul
         public const double Radius = 0.31, Standing = 1.82, Ducking = 1.04;
         public const double Radians = Math.PI / 180;
         public readonly Tuning Tune;
-        readonly Block[] solids;
+        public Block[] Solids { get; internal set; }
         public V Position { get; private set; }
         public V Velocity { get; private set; }
         public double Yaw { get; private set; }
@@ -28,7 +28,7 @@ namespace Soul
         {
             this.body = body;
             Tune = tune;
-            this.solids = solids;
+            Solids = solids;
             Position = spawn;
             Pitch = 10 * Radians;
             Tick(new InputFrame());
@@ -61,13 +61,13 @@ namespace Soul
         {
             V delta = V.Right.Turn(Yaw) * 0.62 - Sight * Tune.CameraDistance;
             double t = 1;
-            foreach (var b in solids) t = Math.Min(t, b.CameraFraction(Eye, delta));
+            foreach (var b in Solids) t = Math.Min(t, b.CameraFraction(Eye, delta));
             return Eye + delta * t;
         }
 
         bool CanStand()
         {
-            foreach (var b in solids)
+            foreach (var b in Solids)
                 if (b.OverlapsXZ(Position, Radius) && b.Max.Y > Position.Y && b.Min.Y < Position.Y + Standing)
                     return false;
             return true;
@@ -78,7 +78,7 @@ namespace Soul
         {
             double at = xAxis ? p.X : p.Z;
             double next = at + move;
-            foreach (var b in solids)
+            foreach (var b in Solids)
             {
                 if (p.Y >= b.Max.Y || p.Y + Height <= b.Min.Y) continue;
                 if (xAxis ? (p.Z + Radius <= b.Min.Z || p.Z - Radius >= b.Max.Z)
@@ -107,7 +107,7 @@ namespace Soul
             double y = start.Y + vy * Step - 0.5 * Tune.Gravity * Step * Step;
             vy -= Tune.Gravity * Step;
             Grounded = false;
-            foreach (var b in solids)
+            foreach (var b in Solids)
             {
                 if (!b.OverlapsXZ(new V(x, y, z), Radius)) continue;
                 if (start.Y >= b.Max.Y && y <= b.Max.Y)

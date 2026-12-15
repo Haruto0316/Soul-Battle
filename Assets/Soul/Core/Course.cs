@@ -37,6 +37,9 @@ namespace Soul
         public readonly Tuning Tune;
         public Aptitude Profile { get; private set; }
         public VirtualBody Body { get; private set; }
+        public AbilityRun Powers { get; private set; }
+        public Trial[] Field { get; private set; }
+        readonly Trial[] solo;
         public double Aspect = 16.0 / 9;
         public readonly KeyboardState Keyboard = new KeyboardState();
         public Controls Bindings;
@@ -52,6 +55,7 @@ namespace Soul
         public Trial(Tuning tune, Controls bindings, V spawn = default(V), byte code = 0)
         {
             this.spawn = spawn;
+            Field = solo = new[] { this };
             Tune = tune;
             Profile = new Aptitude(tune, code);
             Bindings = bindings;
@@ -65,8 +69,53 @@ namespace Soul
             Reset();
         }
 
+        public void JoinField(Trial[] participants)
+        {
+            Field = participants ?? solo;
+            SyncWalls();
+        }
+
+        public bool Equip(int layout)
+        {
+            if (Field != solo || !Loadout.Valid(layout)) return false;
+            Powers = new AbilityRun(this, layout);
+            Reset();
+            return true;
+        }
+
+        public void SyncWalls()
+        {
+            int count = Course.Solids.Length;
+            foreach (var t in Field)
+            {
+                if (t == null || t.Body.Out) continue;
+                for (int hand = 0; hand < 2; hand++)
+                {
+                    var wall = t.Powers.Find(hand, Ability.Wall);
+                    if (wall != null && wall.Active) count++;
+                }
+            }
+            if (count == Course.Solids.Length) { Player.Solids = Course.Solids; return; }
+            if (Player.Solids.Length != count)
+            {
+                Player.Solids = new Block[count];
+                Course.Solids.CopyTo(Player.Solids, 0);
+            }
+            int index = Course.Solids.Length;
+            foreach (var t in Field)
+            {
+                if (t == null || t.Body.Out) continue;
+                for (int hand = 0; hand < 2; hand++)
+                {
+                    var wall = t.Powers.Find(hand, Ability.Wall);
+                    if (wall != null && wall.Active) Player.Solids[index++] = t.Powers.Hands[hand].Barrier;
+                }
+            }
+        }
+
         public void Reset()
         {
+            Powers = new AbilityRun(this, Powers == null ? Loadout.Initial : Powers.Layout);
             Body = new VirtualBody(Tune, Profile);
             Player = new Motor(Tune, Course.Solids, spawn, Body);
             started = false;
@@ -77,6 +126,7 @@ namespace Soul
 
         public void Pause(bool paused)
         {
+            Powers.Cancel();
             Paused = paused;
             Keyboard.Clear();
             accumulator = 0;
@@ -103,10 +153,14 @@ namespace Soul
             {
                 accumulator -= Motor.Step;
                 InputFrame input = command ?? Keyboard.Consume(Bindings);
+                SyncWalls();
+                Powers.Tick(input);
+                if (Body.Out) return;
                 Player.Tick(input);
                 if (command.HasValue)
                 {
                     input.Jump = false;
+                    input.Actions = 0;
                     command = input;
                 }
                 if (Player.Position.Y < -5) { Reset(); return; }

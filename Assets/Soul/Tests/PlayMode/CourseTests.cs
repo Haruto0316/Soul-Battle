@@ -238,6 +238,55 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator EquipSaveReloadAndCastWithBothHands()
+        {
+            const string key = CourseHud.EquipmentKey, bindings = "controls.v1";
+            bool hadLayout = PlayerPrefs.HasKey(key), hadControls = PlayerPrefs.HasKey(bindings);
+            int prior = PlayerPrefs.GetInt(key);
+            string old = PlayerPrefs.GetString(bindings);
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            Mouse mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                course.Game.Equip(Loadout.Initial);
+                yield return Tap(keyboard, Key.Escape);
+                yield return Click(mouse, 475, 83);
+                yield return Click(mouse, 675, 380);
+                yield return Click(mouse, 839, 607);
+                int expected = Loadout.Replace(Loadout.Initial, 0, Ability.Scorpion);
+                Assert.AreEqual(expected, course.Game.Powers.Layout);
+                yield return SceneManager.LoadSceneAsync("Course");
+                course = Object.FindFirstObjectByType<CourseGame>();
+                var game = course.Game;
+                Assert.AreEqual(expected, game.Powers.Layout);
+                yield return Tap(keyboard, Key.E);
+                yield return Tap(keyboard, Key.Digit2);
+                Assert.AreEqual(Ability.Gunner, game.Powers.Selected(1).Def.Id);
+                Assert.AreEqual(game.Profile.Maximum, game.Body.Remaining);
+                InputSystem.QueueStateEvent(mouse, new PointerState { buttons = 3 });
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new PointerState());
+                yield return null;
+                yield return null;
+                Assert.IsTrue(game.Powers.Hands[0].Wide);
+                Assert.Less(game.Powers.Selected(1).Amount, 12);
+                Assert.Greater(game.Powers.Score, 16);
+                Assert.IsTrue(Resources.Load<Shader>("Energy").isSupported);
+                Assert.Greater(course.transform.Find("Soul energy").GetComponent<MeshFilter>().sharedMesh.vertexCount, 200);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                if (hadLayout) PlayerPrefs.SetInt(key, prior);
+                else PlayerPrefs.DeleteKey(key);
+                if (hadControls) PlayerPrefs.SetString(bindings, old);
+                else PlayerPrefs.DeleteKey(bindings);
+                PlayerPrefs.Save();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator JoinFromMenuAndSeeHostLeave()
         {
             using var host = new RoomSession(new Trial(course.Game.Tune, new Controls(), code: 3));

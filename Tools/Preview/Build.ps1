@@ -9,7 +9,7 @@ $source = Get-ChildItem -Path "$PSScriptRoot\*.cs"
 $preview = Join-Path $build 'SoulPreview.exe'
 & "$framework\csc.exe" /target:winexe /nologo /warnaserror /codepage:65001 /optimize+ "/out:$preview" `
     "/lib:$framework\WPF" /reference:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll `
-    "/resource:$root\Assets\Soul\Resources\Movement.txt,Movement" $core.FullName $source.FullName
+    "/resource:$root\Assets\Soul\Resources\Movement.txt,Movement" "/resource:$root\Assets\Soul\Resources\Abilities.txt,Abilities" $core.FullName $source.FullName
 if ($LASTEXITCODE) { throw 'Compilation failed.' }
 Get-Item -LiteralPath $preview
 if ($Verify) {
