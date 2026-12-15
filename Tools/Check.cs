@@ -77,7 +77,7 @@ static class Checks
     {
         var t = Game();
         var c = t.Bindings;
-        c.ToggleCrouch = c.ToggleDash = true;
+        c.ToggleCrouch = c.ToggleDash = c.ToggleZoom = true;
         c.Sensitivity = 18;
         c.Bind(Command.Forward, "Mouse1");
         Check(c[Command.UseLeft] == "W", "duplicate binding swapped");
@@ -89,6 +89,8 @@ static class Checks
             Check(read.Serialize() == c.Serialize(), "bindings, toggles, sensitivity on disk");
         }
         finally { File.Delete(path); }
+        var old = Controls.Parse(c.Serialize().Substring(0, c.Serialize().LastIndexOf('|')));
+        Check(!old.ToggleZoom && old.ToggleDash && old.Sensitivity == 18 && old[Command.UseLeft] == "W", "upgrade previous bindings");
         var defaults = new Controls().Serialize();
         Check(Controls.Parse("broken").Serialize() == defaults &&
               Controls.Parse(c.Serialize().Replace("Mouse1", "S")).Serialize() == defaults &&
@@ -136,27 +138,27 @@ static class Checks
 
     static void SoulChecks()
     {
-        Check(Aptitude.Limit(-1) == 0 && Aptitude.Limit(0) == 0 && Aptitude.Limit(100) == 100 &&
-            Aptitude.Limit(500) == 500 && Aptitude.Limit(501) == 500, "soul limits");
+        Check(Aptitude.Limit(-1) == 0 && Aptitude.Limit(0) == 0 && Aptitude.Limit(1000) == 1000 &&
+            Aptitude.Limit(5000) == 5000 && Aptitude.Limit(5001) == 5000, "soul limits");
         bool budget = true;
         for (int code = 1; code <= Aptitude.Patterns; code++)
         {
             var p = new Aptitude(tune, (byte)code);
-            double total = (p.Maximum - 100.0) / tune.Soul.SoulStep + (p.SpeedFactor - 1) / tune.Soul.SpeedStep +
+            double total = (p.Maximum - 1000.0) / tune.Soul.SoulStep + (p.SpeedFactor - 1) / tune.Soul.SpeedStep +
                 (p.ViewAngle - tune.FieldOfView) / tune.Soul.ViewStep + (p.JumpHeight - tune.Jump) / tune.Soul.JumpStep;
             budget &= Enum.IsDefined(typeof(Passive), p.Ability) && Close(total, p.Ability == Passive.None ? 1 : 0);
         }
         Check(budget, "equal budget for all 243 profiles");
         var t = Game();
         t.Diagnose(Aptitude.Encode(new[] { 1, 0, 0, 0, 2 }));
-        Check(t.Body.Remaining < 100 && t.Profile.Ability == Passive.Awareness, "tradeoff and awareness");
+        Check(t.Body.Remaining < 1000 && t.Profile.Ability == Passive.Awareness, "tradeoff and awareness");
         Hold(t, "W", 120);
         Check(t.Player.Position.Z > tune.Walk, "speed bonus affects movement");
         bool locked = false;
         try { t.Diagnose(1); } catch (InvalidOperationException) { locked = true; }
         Check(locked, "locked diagnosis");
         var b = t.Body;
-        Check(!b.Spend(-1) && !b.Spend(501) && b.Spend(10) &&
+        Check(!b.Spend(-1) && !b.Spend(5001) && b.Spend(10) &&
             b.Integrity(Module.Drive) == tune.Soul.Durability(Module.Drive), "spending independent of durability");
         b.Damage(Module.Drive, 500);
         int after = b.Remaining;
@@ -195,44 +197,39 @@ static class Checks
         Check(!t.Equip(0) && Loadout.Replace(pack, 1, Ability.Shield) == pack, "same-hand duplicate refused");
         Check(t.Equip(Loadout.Replace(pack, 3, Ability.Shield)), "same ability on opposite hands");
         Tap(t, "Mouse1", "Mouse2");
-        Check(t.Powers.Slots[0].Active && t.Powers.Slots[3].Active && t.Body.Remaining == 88, "simultaneous independent shields");
+        Check(t.Powers.Slots[0].Active && t.Powers.Slots[3].Active && t.Body.Remaining == 988, "simultaneous independent shields");
         t.Powers.Feedback(40);
-        Check(!t.Powers.Slots[0].Active && t.Powers.Slots[3].Amount == 32 && t.Body.Remaining == 88, "shield absorbs before body");
+        Check(!t.Powers.Slots[0].Active && t.Powers.Slots[3].Amount == 32 && t.Body.Remaining == 988, "shield absorbs before body");
         Tap(t, "Mouse1");
-        Check(!t.Powers.Slots[0].Active && t.Body.Remaining == 88, "broken shield unavailable");
+        Check(!t.Powers.Slots[0].Active && t.Body.Remaining == 988, "broken shield unavailable");
         WaitFor(t, 3.1);
         Tap(t, "Mouse1");
         Check(t.Powers.Slots[0].Active, "shield reuse");
         t.Equip(pack);
         Tap(t, "D2");
-        Check(t.Powers.Selected(0).Def.Id == Ability.Blade && t.Powers.Selected(1).Def.Id == Ability.Asteroid &&
-            t.Body.Remaining == 100 && t.Powers.Score == 0, "selection has no activation");
+        Check(t.Powers.Selected(0).Def.Id == Ability.Blade && t.Powers.Selected(1).Def.Id == Ability.SoulOrb &&
+            t.Body.Remaining == 1000 && t.Powers.Score == 0, "selection has no activation");
         Tap(t, "Mouse1", "Mouse2");
-        Check(t.Powers.Score == 30 && t.Body.Remaining == 93, "two short taps in one frame");
+        Check(t.Powers.Score == 30 && t.Body.Remaining == 993, "two short taps in one frame");
         WaitFor(t, .7);
         Hold(t, "Mouse2", 120);
-        Check(t.Body.Remaining == 93 && t.Powers.Hands[1].Level == 3, "hold to choose output");
+        Check(t.Body.Remaining == 983 && t.Powers.Score == 42 && t.Body.Integrity(Module.Drive) == 28,
+            "single orb fires on press at base power, third hit feedback");
         Tap(t);
-        Check(t.Body.Remaining == 75 && t.Powers.Score == 66 && t.Body.Integrity(Module.Drive) == 28, "full output and third hit feedback");
+        Check(t.Powers.Score == 42, "release has no extra effect");
         t.Reset();
-        Hold(t, "Mouse2", 60);
-        Tap(t);
-        Check(t.Powers.Score == 24 && t.Body.Remaining == 92, "medium output");
-        t.Reset();
-        Hold(t, "Mouse2", 60);
         Tap(t, "E", "D2");
-        Check(t.Body.Remaining == 100 && t.Powers.Focus == 1, "switch cancels charging");
         Hold(t, "Mouse2", 260);
         Check(t.Powers.Slots[4].Amount == 0 && t.Powers.Score == 60, "continuous ability stops at empty");
         Tap(t, "R");
         Tap(t, "Mouse2");
         Check(t.Powers.Slots[4].Reloading && t.Powers.Slots[4].Amount == 0, "cannot activate during reload");
         Tap(t, "D3");
-        Tap(t, "Mouse2");
+        Tap(t, "Mouse1");
         Check(t.Powers.Slots[5].Amount == 2 && t.Powers.Slots[4].Reloading, "independent long-range capacity");
         WaitFor(t, 1.7);
         Check(t.Powers.Slots[4].Amount == 12 && t.Powers.Slots[5].Amount == 2, "reload follows its own slot");
-        t.Reset();
+        t.Equip(Loadout.Replace(pack, 2, Ability.Wall));
         Tap(t, "D3", "Mouse1");
         Hold(t, "W", 120);
         Check(t.Powers.Slots[2].Active && t.Player.Position.Z < 2.7, "placed wall blocks movement");
@@ -242,7 +239,7 @@ static class Checks
         t.Reset();
         Tap(t, "Space");
         Tap(t, "D3", "Mouse1");
-        Check(!t.Powers.Slots[2].Active && t.Body.Remaining == 100, "invalid placement costs nothing");
+        Check(!t.Powers.Slots[2].Active && t.Body.Remaining == 1000, "invalid placement costs nothing");
         t.Equip(Loadout.Replace(pack, 0, Ability.Scorpion));
         Tap(t, "Mouse1");
         bool wide = t.Powers.Hands[0].Wide;
@@ -254,6 +251,80 @@ static class Checks
         Check(t.Body.Remaining == 1 && t.Powers.Hands[1].Serial == 0, "insufficient soul");
     }
 
+    static void PairedAbilities()
+    {
+        var t = Game();
+        int single = Loadout.Replace(Loadout.Initial, 2, Ability.Wall);
+        t.Equip(single);
+        Tap(t, "E", "D3", "Mouse2");
+        Check(!t.Powers.Scoped && t.Body.Remaining == 1000 && t.Powers.Notice == 10, "one scope slot locked");
+        t.Equip(Loadout.Replace(single, 1, Ability.Sniper));
+        Tap(t, "D2");
+        Tap(t, "E", "D3");
+        Hold(t, "Mouse2", 4);
+        Tap(t, "Mouse1", "R");
+        Check(!t.Powers.Zoomed && t.Body.Remaining == 1000 && t.Powers.Score == 0, "different scope numbers locked");
+        t.Equip(Loadout.Initial);
+        Tap(t, "D3");
+        Check(t.Powers.Scoped && t.Powers.Selected(0) == t.Powers.Selected(1), "matching scope selects both hands");
+        Hold(t, "Mouse2", 8);
+        Check(t.Powers.Zoomed && Close(t.ViewAngle, t.Body.ViewAngle / tune.ScopeZoom) && t.Body.Remaining == 1000,
+            "hold zoom does not fire");
+        Tap(t, "Mouse1");
+        Check(!t.Powers.Zoomed && t.Powers.Score == 34 && t.Body.Remaining == 993 && t.Powers.Selected(1).Amount == 2,
+            "release zoom and fire once");
+        Tap(t, "E", "R");
+        WaitFor(t, 1.4);
+        Check(t.Powers.Selected(0).Reloading, "shared timer advances once");
+        WaitFor(t, 1.1);
+        Check(t.Powers.Selected(0).Amount == 3, "reload from either hand");
+        t.Bindings.ToggleZoom = true;
+        Tap(t, "Mouse2");
+        Tap(t);
+        Check(t.Powers.Zoomed, "toggle zoom persists");
+        Tap(t, "Mouse2");
+        Check(!t.Powers.Zoomed, "second toggle zooms out");
+        Tap(t, "Mouse2");
+        Tap(t, "D1");
+        Check(!t.Powers.Zoomed && !t.Powers.Scoped, "leaving paired slots resets scope");
+        Tap(t, "E", "D3", "Mouse2");
+        Check(t.Powers.Zoomed, "reselect from unchanged hand");
+        t.Pause(true);
+        Check(!t.Powers.Zoomed && Close(t.ViewAngle, t.Body.ViewAngle), "menu clears zoom");
+        t.Pause(false);
+
+        t.Equip(Loadout.Replace(Loadout.Initial, 1, Ability.SoulOrb));
+        Tap(t, "D2");
+        Hold(t, "Mouse2", 130);
+        Check(t.Powers.DualOrb && t.Powers.OutputStep == 1 && t.Body.Remaining == 1000, "first click selects low, no repeat");
+        Tap(t, "Mouse2");
+        Tap(t, "Mouse1");
+        Check(t.Powers.Score == 24 && t.Body.Remaining == 992 && t.Powers.Output == 2, "medium orb");
+        Tap(t, "Mouse2");
+        WaitFor(t, .7);
+        Tap(t, "Mouse1");
+        Check(t.Powers.Score == 60 && t.Body.Remaining == 980 && t.Powers.Output == 3, "high orb");
+        Tap(t, "Mouse2");
+        Check(t.Powers.OutputStep == 1 && t.Body.Remaining == 980, "fourth adjustment wraps");
+        Tap(t, "E", "D2");
+        Check(!t.Powers.DualOrb && t.Powers.OutputStep == 0, "changing either slot resets output");
+        WaitFor(t, .7);
+        Tap(t, "Mouse1");
+        Check(t.Powers.Hands[0].Power == 1 && t.Powers.Score == 72, "left single orb");
+        t.Reset();
+        Tap(t, "D2");
+        t.Player.Aim(.17, -.17);
+        Tap(t, "Mouse1");
+        Check(t.Powers.Score == 0, "small orb misses offset target");
+        WaitFor(t, .7);
+        t.Advance(.05, new InputFrame { Actions = 48, RightClicks = 3 });
+        Check(t.Powers.Score == 36 && t.Powers.Output == 3, "larger orb hits offset target");
+        WaitFor(t, .7);
+        t.Body.Spend(t.Body.Remaining - 11);
+        Tap(t, "Mouse1");
+        Check(t.Body.Remaining == 11 && t.Powers.Score == 36, "maximum output requires full cost");
+    }
+
     static void Main(string[] args)
     {
         tune = new Tuning(File.ReadAllText(args[0]), File.ReadAllText(args[1]));
@@ -262,6 +333,7 @@ static class Checks
         CourseRun();
         SoulChecks();
         Powers();
+        PairedAbilities();
         Console.WriteLine("{0} checks passed", passed);
     }
 }

@@ -284,7 +284,8 @@ namespace Soul
                 var input = local.Paused ? new InputFrame { Cancel = true } : local.Keyboard.Consume(local.Bindings);
                 if (input.Jump) jumps++;
                 for (int i = 0; i < actions.Length; i++)
-                    if ((input.Actions & (1 << i)) != 0) actions[i]++;
+                    if (i == 5) actions[i] = unchecked((byte)(actions[i] + input.RightClicks));
+                    else if ((input.Actions & (1 << i)) != 0) actions[i]++;
                 if (now >= sendAt && driver.BeginSend(server, out var writer) == 0)
                 {
                     WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect, actions);

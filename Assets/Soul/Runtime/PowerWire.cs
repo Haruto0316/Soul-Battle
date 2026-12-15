@@ -3,13 +3,14 @@ using Unity.Collections;
 
 namespace Soul
 {
-    // A 38-byte snapshot per player keeps the 12-seat roster within a single datagram.
+    // A 36-byte snapshot per player keeps the 12-seat roster within a single datagram.
     static class PowerWire
     {
         public static void Write(ref DataStreamWriter w, AbilityRun a)
         {
             w.WriteInt(a.Layout);
-            w.WriteByte((byte)(a.Hands[0].Selected | a.Hands[1].Selected << 2 | a.Focus << 4));
+            w.WriteByte((byte)(a.Hands[0].Selected | a.Hands[1].Selected << 2 | a.Focus << 4 |
+                a.OutputStep << 5 | (a.Zoomed ? 128 : 0)));
             foreach (var s in a.Slots)
             {
                 w.WriteByte((byte)s.Amount);
@@ -19,7 +20,6 @@ namespace Soul
             {
                 w.WriteByte(h.Serial);
                 w.WriteByte((byte)((int)h.Last | h.Power << 3 | (h.Wide ? 32 : 0) | (h.Barrier.Size.X > 1 ? 64 : 0)));
-                w.WriteByte((byte)(h.Charge * 100));
                 w.WriteUShort((ushort)(h.Distance * 100));
                 w.WriteShort((short)Math.Round(h.Barrier.Center.X * 100));
                 w.WriteShort((short)Math.Round(h.Barrier.Center.Z * 100));
@@ -32,10 +32,13 @@ namespace Soul
         public static bool Read(ref DataStreamReader r, AbilityRun a)
         {
             int selection = r.ReadByte();
-            if (selection > 31 || (selection & 3) > 2 || ((selection >> 2) & 3) > 2) return false;
+            if ((selection & 3) > 2 || ((selection >> 2) & 3) > 2) return false;
             a.Hands[0].Selected = selection & 3;
             a.Hands[1].Selected = (selection >> 2) & 3;
-            a.Focus = selection >> 4;
+            a.Focus = (selection >> 4) & 1;
+            a.OutputStep = (selection >> 5) & 3;
+            a.Zoomed = (selection & 128) != 0;
+            if ((a.OutputStep > 0 && !a.DualOrb) || (a.Zoomed && !a.Scoped)) return false;
             foreach (var s in a.Slots)
             {
                 int amount = r.ReadByte(), state = r.ReadByte();
@@ -53,10 +56,9 @@ namespace Soul
                 h.Last = (Ability)(mode & 7);
                 h.Power = (mode >> 3) & 3;
                 h.Wide = (mode & 32) != 0;
-                h.Charge = r.ReadByte() / 100.0;
                 h.Distance = r.ReadUShort() / 100.0;
                 double x = r.ReadShort() / 100.0, z = r.ReadShort() / 100.0;
-                if (Math.Abs(x) > 15 || z < -8 || z > 46 || h.Distance > 91 || h.Charge > 1) return false;
+                if (Math.Abs(x) > 15 || z < -8 || z > 46 || h.Distance > 91) return false;
                 h.Barrier = AbilityRun.Wall(new V(x, 1.2, z), (mode & 64) != 0);
             }
             a.Score = r.ReadUShort();
@@ -64,7 +66,7 @@ namespace Soul
             a.Hits = feedback >> 4;
             a.Notice = (byte)(feedback & 15);
             a.NoticeTime = a.Notice == 0 ? 0 : 1;
-            return a.Hits <= 2 && a.Notice <= 9;
+            return a.Hits <= 2 && a.Notice <= 10;
         }
     }
 }

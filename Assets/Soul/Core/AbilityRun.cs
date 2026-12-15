@@ -12,6 +12,12 @@ namespace Soul
         public readonly AbilitySlot[] Slots = new AbilitySlot[6];
         public readonly int Layout;
         public int Focus, Score, Hits;
+        public bool Zoomed;
+        // A zero step means the first adjustment has yet to be made.
+        public int OutputStep;
+        public int Output { get { return Math.Max(1, OutputStep); } }
+        public bool DualOrb { get { return Selected(0).Def.Id == Ability.SoulOrb && Selected(1).Def.Id == Ability.SoulOrb; } }
+        public bool Scoped { get { return Selected(0).Def.RequiresScope && Selected(0) == Selected(1); } }
         public byte Notice;
         public double NoticeTime;
         readonly Trial owner;
@@ -21,7 +27,12 @@ namespace Soul
             if (!Loadout.Valid(layout)) throw new ArgumentException("Invalid equipment");
             Layout = layout;
             owner = game;
-            for (int i = 0; i < 6; i++) Slots[i] = new AbilitySlot(game.Tune.Abilities[Loadout.At(layout, i)]);
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                var def = game.Tune.Abilities[Loadout.At(layout, i)];
+                // Matching scope slots share a single magazine and timer.
+                Slots[i] = i >= 3 && def.RequiresScope && Slots[i-3].Def == def ? Slots[i-3] : new AbilitySlot(def);
+            }
         }
 
         public AbilitySlot Selected(int hand) { return Slots[hand * 3 + Hands[hand].Selected]; }
@@ -36,6 +47,18 @@ namespace Soul
         {
             Hands[0].Cancel();
             Hands[1].Cancel();
+            Zoomed = false;
+        }
+
+        void Select(int hand, int index)
+        {
+            if (Hands[hand].Selected == index) return;
+            var previous = Selected(hand);
+            if (previous.Def.Id == Ability.Shield && previous.Active) previous.End();
+            Hands[hand].Cancel();
+            Hands[hand].Selected = index;
+            Zoomed = false;
+            OutputStep = 0;
         }
 
         void Report(byte notice)
@@ -47,28 +70,42 @@ namespace Soul
         public void Tick(InputFrame input)
         {
             if (NoticeTime > 0) NoticeTime -= Motor.Step;
-            foreach (var slot in Slots) slot.Advance();
+            for (int i = 0; i < Slots.Length; i++)
+                if (i < 3 || Slots[i] != Slots[i-3]) Slots[i].Advance();
             if (input.Cancel) { Cancel(); return; }
             int edges = input.Actions;
             if ((edges & 8) != 0) Focus = 1 - Focus;
             for (int i = 0; i < 3; i++)
-                if ((edges & (1 << i)) != 0 && Hands[Focus].Selected != i)
+                if ((edges & (1 << i)) != 0)
                 {
-                    var previous = Selected(Focus);
-                    if (previous.Def.Id == Ability.Shield && previous.Active) previous.End();
-                    Hands[Focus].Cancel();
-                    Hands[Focus].Selected = i;
+                    Select(Focus, i);
+                    if (Slots[i] == Slots[i+3]) Select(1 - Focus, i);
                 }
             if ((edges & 64) != 0)
             {
                 var slot = Selected(Focus);
-                if (slot.Def.Capacity > slot.Amount && !slot.Reloading)
+                if (slot.Def.RequiresScope && !Scoped) Report(10);
+                else if (slot.Def.Capacity > slot.Amount && !slot.Reloading)
                 {
                     slot.Reloading = true;
                     slot.Wait = slot.Def.Reload;
                     Hands[Focus].Cancel();
                 }
                 else Report(4);
+            }
+            int clicks = Math.Max(input.RightClicks, (edges & 32) != 0 ? 1 : 0);
+            if (Scoped)
+            {
+                Zoomed = input.ToggleZoom ? Zoomed ^ ((clicks & 1) != 0) : (input.Held & 2) != 0;
+                if ((edges & 16) != 0) Cast(0, 1);
+                if (owner.Body.Out) Zoomed = false;
+                return;
+            }
+            if (DualOrb)
+            {
+                if (clicks > 0) OutputStep = (OutputStep + clicks - 1) % 3 + 1;
+                if ((edges & 16) != 0) Cast(0, Output);
+                return;
             }
             for (int hand = 0; hand < 2 && !owner.Body.Out; hand++)
             {
@@ -77,18 +114,13 @@ namespace Soul
                 bool press = (edges & (16 << hand)) != 0;
                 bool held = (input.Held & (1 << hand)) != 0;
                 if (!held) h.Repeating = false;
-                if (slot.Def.Id == Ability.Asteroid)
+                if (slot.Def.RequiresScope)
                 {
-                    if (press && slot.Wait == 0) h.Charge = Motor.Step;
-                    if (h.Charge == 0) continue;
-                    if (held) { h.Charge = Math.Min(1, h.Charge + Motor.Step); continue; }
-                    int level = h.Level;
-                    h.Charge = 0;
-                    Cast(hand, level);
+                    if (press) Report(10);
                 }
                 else if (press || (held && h.Repeating && slot.Wait == 0))
                 {
-                    h.Repeating = held && slot.Def.Id == Ability.Gunner && !slot.Reloading;
+                    h.Repeating = held && slot.Def.Id == Ability.MachineGun && !slot.Reloading;
                     Cast(hand, 1);
                 }
             }
@@ -149,7 +181,7 @@ namespace Soul
             var m = owner.Player;
             V origin = m.CameraPosition(), forward = m.Sight;
             bool wide = def.Id == Ability.Scorpion && hand.Wide;
-            double width = wide ? 1.45 : def.Id == Ability.Blade ? 1.1 : .28;
+            double width = wide ? 1.45 : def.Id == Ability.Blade ? 1.1 : .28 * hand.Power;
             double near = (m.Eye - origin).Dot(forward);
             double distance = near + def.Range * (wide ? .68 : 1);
             AbilitySlot obstacle = null;

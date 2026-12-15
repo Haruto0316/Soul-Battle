@@ -128,6 +128,7 @@ namespace Soul.Tests
                 yield return Click(mouse, 475, 516); // Sensitivity +
                 yield return Click(mouse, 650, 516); // Dash toggle
                 yield return Click(mouse, 905, 516); // Crouch toggle
+                yield return Click(mouse, 905, 455); // Zoom toggle
                 yield return Click(mouse, 910, 620); // Resume
                 Assert.IsFalse(course.Game.Paused);
                 yield return SceneManager.LoadSceneAsync("Course");
@@ -135,6 +136,7 @@ namespace Soul.Tests
                 Assert.AreEqual("J", restored[Command.Jump]);
                 Assert.AreEqual(11, restored.Sensitivity);
                 Assert.IsTrue(restored.ToggleDash && restored.ToggleCrouch);
+                Assert.IsTrue(restored.ToggleZoom);
             }
             finally
             {
@@ -143,6 +145,34 @@ namespace Soul.Tests
                 if (hadProfile) PlayerPrefs.SetString(pref, saved);
                 else PlayerPrefs.DeleteKey(pref);
                 PlayerPrefs.Save();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PairedScopeUsesRightForZoomAndLeftForActivation()
+        {
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            Mouse mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                var game = course.Game;
+                game.Equip(Loadout.Initial);
+                yield return Tap(keyboard, Key.Digit3);
+                InputSystem.QueueStateEvent(mouse, new PointerState { buttons = 2 });
+                yield return new WaitForSecondsRealtime(.08f);
+                Assert.That(course.View.fieldOfView, Is.EqualTo(game.Body.ViewAngle / game.Tune.ScopeZoom).Within(.01));
+                Assert.AreEqual(game.Profile.Maximum, game.Body.Remaining);
+                InputSystem.QueueStateEvent(mouse, new PointerState { buttons = 3 });
+                yield return new WaitForSecondsRealtime(.08f);
+                Assert.AreEqual(2, game.Powers.Selected(1).Amount);
+                InputSystem.QueueStateEvent(mouse, new PointerState());
+                yield return new WaitForSecondsRealtime(.08f);
+                Assert.That(course.View.fieldOfView, Is.EqualTo(game.Body.ViewAngle).Within(.01));
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
             }
         }
 
@@ -195,7 +225,7 @@ namespace Soul.Tests
                 Assert.IsFalse(game.Paused);
                 Assert.AreEqual(Passive.Awareness, game.Profile.Ability);
                 Assert.Greater(course.View.fieldOfView, game.Tune.FieldOfView);
-                Assert.Less(game.Body.Remaining, 100);
+                Assert.Less(game.Body.Remaining, 1000);
                 yield return Tap(keyboard, Key.Escape);
                 yield return Click(mouse, 700, 84);
                 yield return Click(mouse, 850, 419);
@@ -261,7 +291,7 @@ namespace Soul.Tests
                 Assert.AreEqual(expected, game.Powers.Layout);
                 yield return Tap(keyboard, Key.E);
                 yield return Tap(keyboard, Key.Digit2);
-                Assert.AreEqual(Ability.Gunner, game.Powers.Selected(1).Def.Id);
+                Assert.AreEqual(Ability.MachineGun, game.Powers.Selected(1).Def.Id);
                 Assert.AreEqual(game.Profile.Maximum, game.Body.Remaining);
                 InputSystem.QueueStateEvent(mouse, new PointerState { buttons = 3 });
                 yield return null;

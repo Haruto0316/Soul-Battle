@@ -47,6 +47,7 @@ namespace Soul
         public int Stage { get; private set; }
         public double Time { get; private set; }
         public bool Paused { get; private set; }
+        public double ViewAngle { get { return Powers.Zoomed && !Paused && !Body.Out ? Body.ViewAngle / Tune.ScopeZoom : Body.ViewAngle; } }
         public bool Complete { get { return Stage == 3; } }
         double accumulator;
         bool started;
@@ -161,6 +162,7 @@ namespace Soul
                 {
                     input.Jump = false;
                     input.Actions = 0;
+                    input.RightClicks = 0;
                     command = input;
                 }
                 if (Player.Position.Y < -5) { Reset(); return; }

@@ -36,6 +36,8 @@ namespace Soul
                     () => editing == index ? "入力待ち" : trial.Bindings.Label((Command)index),
                     () => editing = index));
             }
+            buttons.Add((BindingArea(15), () => trial.Bindings.ToggleZoom ? "切替" : "長押し",
+                () => trial.Bindings.ToggleZoom = !trial.Bindings.ToggleZoom));
             buttons.Add((new Rect(354, 499, 40, 36), () => "−",
                 () => trial.Bindings.Sensitivity = Mathf.Max(1, trial.Bindings.Sensitivity - 1)));
             buttons.Add((new Rect(457, 499, 40, 36), () => "+",
@@ -228,6 +230,7 @@ namespace Soul
                     Text(button.Area.x - 196, button.Area.y, 182, 31, Controls.Labels[i], 16, i < 8 ? Paper : Muted);
                 Button(button.Area, button.Label(), i == editing || i == buttons.Count - 1, binding ? 15 : 16);
             }
+            Text(659, 440, 182, 31, "スコープズーム", 16, Muted);
             RectFill(226, 485, 828, 1, 0x354861);
             Text(226, 499, 145, 36, "マウス感度", 16);
             Text(396, 499, 60, 36, (c.Sensitivity * .1f).ToString("0.0"), 17, Paper, TextAnchor.MiddleCenter);

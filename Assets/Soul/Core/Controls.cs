@@ -23,7 +23,7 @@ namespace Soul
             "D1", "D2", "D3", "E", "Mouse1", "Mouse2", "R"
         };
         public int Sensitivity = 10;
-        public bool ToggleDash, ToggleCrouch;
+        public bool ToggleDash, ToggleCrouch, ToggleZoom;
         public string this[Command command] { get { return keys[(int)command]; } }
 
         public static bool Supported(string key)
@@ -75,7 +75,7 @@ namespace Soul
 
         public string Serialize()
         {
-            return "1|" + Sensitivity + "|" + ToggleDash + "|" + ToggleCrouch + "|" + string.Join("|", keys);
+            return "1|" + Sensitivity + "|" + ToggleDash + "|" + ToggleCrouch + "|" + string.Join("|", keys) + "|" + ToggleZoom;
         }
 
         public static Controls Parse(string data)
@@ -83,7 +83,9 @@ namespace Soul
             var result = new Controls();
             if (string.IsNullOrWhiteSpace(data)) return result;
             var parts = data.Trim().Split('|');
-            if (parts.Length != result.keys.Length + 4 || parts[0] != "1" ||
+            int legacy = result.keys.Length + 4;
+            if ((parts.Length != legacy && (parts.Length != legacy + 1 || !bool.TryParse(parts[legacy], out result.ToggleZoom))) ||
+                parts[0] != "1" ||
                 !int.TryParse(parts[1], out result.Sensitivity) || result.Sensitivity < 1 || result.Sensitivity > 30 ||
                 !bool.TryParse(parts[2], out result.ToggleDash) || !bool.TryParse(parts[3], out result.ToggleCrouch))
                 return new Controls();
@@ -103,7 +105,7 @@ namespace Soul
     {
         public readonly SoulRules Soul;
         public readonly AbilityBook Abilities;
-        public readonly double Walk, Dash, Crouch, Jump, Gravity, CameraDistance, FieldOfView;
+        public readonly double Walk, Dash, Crouch, Jump, Gravity, CameraDistance, FieldOfView, ScopeZoom;
 
         public Tuning(string source, string abilities)
         {
@@ -128,7 +130,8 @@ namespace Soul
             Gravity = values["gravity"];
             CameraDistance = values["cameraDistance"];
             FieldOfView = values["fieldOfView"];
-            if (Crouch > Walk || Walk > Dash || Dash > 25 || Gravity > 100 || Jump > 6 ||
+            ScopeZoom = values["scopeZoom"];
+            if (ScopeZoom <= 1 || ScopeZoom > 10 || Crouch > Walk || Walk > Dash || Dash > 25 || Gravity > 100 || Jump > 6 ||
                 FieldOfView < 30 || FieldOfView > 110 || CameraDistance < 1 || CameraDistance > 10)
                 throw new InvalidDataException("Movement values outside the supported range.");
         }
@@ -139,7 +142,8 @@ namespace Soul
         public int Side, Forward;
         public bool Jump, Dash, Crouch;
         public byte Actions, Held;
-        public bool Cancel;
+        public bool Cancel, ToggleZoom;
+        public int RightClicks;
     }
 
     public sealed class KeyboardState
@@ -147,12 +151,14 @@ namespace Soul
         readonly HashSet<string> held = new HashSet<string>();
         bool jump, dash, crouch;
         byte actions;
+        int rightClicks;
 
         public void Press(string key, Controls controls)
         {
             if (!held.Add(key)) return;
             for (int i = 0; i < 7; i++)
                 if (key == controls[Command.Slot1 + i]) actions |= (byte)(1 << i);
+            if (key == controls[Command.UseRight]) rightClicks++;
             if (key == controls[Command.Jump]) jump = true;
             if (key == controls[Command.Dash]) dash = !dash;
             if (key == controls[Command.Crouch]) crouch = !crouch;
@@ -164,13 +170,14 @@ namespace Soul
         {
             held.Clear();
             actions = 0;
+            rightClicks = 0;
             jump = dash = crouch = false;
         }
 
         public InputFrame Consume(Controls c)
         {
             var input = new InputFrame {
-                Actions = actions,
+                Actions = actions, RightClicks = rightClicks, ToggleZoom = c.ToggleZoom,
                 Held = (byte)((held.Contains(c[Command.UseLeft]) ? 1 : 0) | (held.Contains(c[Command.UseRight]) ? 2 : 0)),
                 Side = (held.Contains(c[Command.Right]) ? 1 : 0) - (held.Contains(c[Command.Left]) ? 1 : 0),
                 Forward = (held.Contains(c[Command.Forward]) ? 1 : 0) - (held.Contains(c[Command.Back]) ? 1 : 0),
@@ -180,6 +187,7 @@ namespace Soul
             };
             jump = false;
             actions = 0;
+            rightClicks = 0;
             return input;
         }
     }

@@ -11,7 +11,7 @@ namespace Soul
             Motor m = observer.Player;
             V eye = m.CameraPosition(), right = V.Right.Turn(m.Yaw), forward = m.Sight;
             V up = forward.Cross(right);
-            double slope = Math.Tan(observer.Body.ViewAngle * Motor.Radians * .5);
+            double slope = Math.Tan(observer.ViewAngle * Motor.Radians * .5);
             // Sample three points on the virtual body in the other camera's frustum.
             for (int i = 1; i <= 3; i++)
             {
@@ -32,7 +32,7 @@ namespace Soul
             VirtualBody b = trial.Body;
             RectFill(32, 518, 226, 88, Ink, .92f);
             Text(48, 521, 76, 33, "SOUL", 14, Mint);
-            Text(113, 521, 129, 33, $"{b.Remaining} / {b.Profile.Maximum}", 18, Paper, TextAnchor.MiddleRight);
+            Text(113, 521, 129, 33, $"{b.Remaining} / {b.Profile.Maximum}", 16, Paper, TextAnchor.MiddleRight);
             RectFill(48, 558, 194, 6, Panel);
             RectFill(48, 558, 194f * b.Remaining / b.Profile.Maximum, 6, Mint);
             for (int i = 0; i < 3; i++)

@@ -6,9 +6,10 @@ jump=1.55
 gravity=24
 cameraDistance=3.55
 fieldOfView=63
+scopeZoom=2.5
 
 # Phase 3 provisional steps per point and body module parameters
-soulStep=12
+soulStep=120
 speedStep=0.055
 viewStep=4
 jumpStep=0.12

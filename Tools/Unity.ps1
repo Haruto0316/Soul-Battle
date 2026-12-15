@@ -23,7 +23,7 @@ if ($Task -ne 'Build') {
     Invoke-CourseEditor 'Tests' @('-runTests', '-testPlatform', 'PlayMode', '-testResults', ('"{0}"' -f $results))
     [xml]$report = Get-Content -LiteralPath $results -Raw -Encoding UTF8
     $run = $report.'test-run'
-    if ($run.result -ne 'Passed' -or [int]$run.passed -lt 13) { throw "Tests did not pass. See $results" }
+    if ($run.result -ne 'Passed' -or [int]$run.passed -lt 15) { throw "Tests did not pass. See $results" }
     Write-Output "$($run.passed) Unity PlayMode tests passed."
 }
 if ($Task -ne 'Test') {

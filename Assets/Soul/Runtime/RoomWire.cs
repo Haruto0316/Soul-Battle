@@ -10,8 +10,8 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5504;
-        public const int PoseBytes = 94, ControlBytes = 30;
+        public const uint Protocol = 0x534f5505;
+        public const int PoseBytes = 92, ControlBytes = 30;
 
         public static bool ValidCode(string code)
         {
@@ -59,7 +59,7 @@ namespace Soul
             w.WriteFloat((float)player.Yaw);
             w.WriteFloat((float)player.Pitch);
             w.WriteFloat(aspect);
-            w.WriteByte((byte)(input.Held | (input.Cancel ? 4 : 0)));
+            w.WriteByte((byte)(input.Held | (input.Cancel ? 4 : 0) | (input.ToggleZoom ? 8 : 0)));
             for (int i = 0; i < 7; i++) w.WriteByte(actions[i]);
         }
 
@@ -92,7 +92,7 @@ namespace Soul
                 float yaw = r.ReadFloat(), pitch = r.ReadFloat();
                 float aspect = r.ReadFloat();
                 byte buttons = r.ReadByte();
-                if (next <= sequence || side > 1 || forward > 1 || flags > 3 || buttons > 7 || !(aspect >= .1f && aspect <= 10) ||
+                if (next <= sequence || side > 1 || forward > 1 || flags > 3 || buttons > 15 || !(aspect >= .1f && aspect <= 10) ||
                     !(Math.Abs(yaw) <= 6.29f && Math.Abs(pitch) <= 1.26f)) return;
                 sequence = next;
                 Received = now;
@@ -101,10 +101,13 @@ namespace Soul
                 for (int i = 0; i < 7; i++)
                 {
                     byte count = r.ReadByte();
+                    // Recover all adjustments between packets, including byte wraparound.
+                    if (i == 5) held.RightClicks += unchecked((byte)(count - counters[i]));
                     if (counters[i] != count) edges |= (byte)(1 << i);
                     counters[i] = count;
                 }
                 held = new InputFrame { Side = side, Forward = forward, Dash = (flags & 1) != 0,
+                    RightClicks = held.RightClicks, ToggleZoom = (buttons & 8) != 0,
                     Actions = edges, Held = (byte)(buttons & 3), Cancel = (buttons & 4) != 0,
                     Crouch = (flags & 2) != 0, Jump = held.Jump || lastJump != jump };
                 lastJump = jump;
@@ -119,6 +122,7 @@ namespace Soul
                 Game.Advance(Motor.Step, held);
                 held.Jump = false;
                 held.Actions = 0;
+                held.RightClicks = 0;
             }
         }
 

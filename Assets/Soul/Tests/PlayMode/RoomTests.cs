@@ -48,13 +48,50 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator SyncRapidOrbAdjustmentsAndToggleZoom()
+        {
+            var first = Create();
+            var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(3);
+            second.Equip(Loadout.Replace(Loadout.Initial, 0, Ability.SoulOrb));
+            second.Bindings.ToggleZoom = true;
+            using var host = new RoomSession(first, 17985);
+            using var guest = new RoomSession(second, 17985);
+            host.Open(true, false);
+            guest.Open(false, false, host.Code);
+            yield return Pump(host, guest, () => guest.Ready);
+            void Press(string key)
+            {
+                second.Keyboard.Press(key, second.Bindings);
+                second.Keyboard.Release(key);
+            }
+            Press("Mouse2");
+            Press("Mouse2");
+            Press("Mouse1");
+            yield return Pump(host, guest, () => second.Powers.Hands[0].Serial == 1);
+            Assert.AreEqual(2, second.Powers.OutputStep);
+            Assert.AreEqual(992, host.Player(1).Body.Remaining);
+            Assert.AreEqual(992, second.Body.Remaining);
+            Press("D3");
+            Press("Mouse2");
+            yield return Pump(host, guest, () => second.Powers.Zoomed);
+            Assert.IsTrue(host.Player(1).Powers.Zoomed);
+            Assert.AreEqual(0, second.Powers.OutputStep);
+            Press("Mouse1");
+            Press("Mouse2");
+            yield return Pump(host, guest, () => !second.Powers.Zoomed && second.Powers.Selected(1).Amount == 2);
+            Assert.AreEqual(985, second.Body.Remaining);
+        }
+
+        [UnityTest]
         public IEnumerator SyncLockedLoadoutAndSharedWall()
         {
             var first = Create();
             var second = Create();
             first.Diagnose(2);
             second.Diagnose(3);
-            int layout = Loadout.Replace(Loadout.Initial, 3, Ability.Scorpion);
+            int layout = Loadout.Replace(Loadout.Replace(Loadout.Initial, 2, Ability.Wall), 3, Ability.Scorpion);
             second.Equip(layout);
             using var host = new RoomSession(first, 17984);
             using var guest = new RoomSession(second, 17984);
@@ -69,7 +106,7 @@ namespace Soul.Tests
                 second.Keyboard.Release(key);
             }
             yield return Pump(host, guest, () => second.Powers.Slots[2].Active && second.Powers.Hands[1].Wide);
-            Assert.AreEqual(87, second.Body.Remaining);
+            Assert.AreEqual(987, second.Body.Remaining);
             Assert.AreEqual(1, host.Player(1).Powers.Hands[0].Serial);
             Assert.AreEqual(Course.Solids.Length+1, first.Player.Solids.Length);
             Assert.AreEqual(first.Player.Solids.Length, second.Player.Solids.Length);

@@ -11,15 +11,16 @@ namespace Soul
         static readonly string[] Instructions = {
             "耐久が尽きるまで反動を吸収。枠を替えると解除。",
             "近くの光球を広い弧で捉える。",
-            "長押しで出力 1 ～ 3。離すと発動し、魂消費も変化。",
+            "片手は出力 1。両手で選ぶと威力とサイズを調整可能。",
             "平らな地面に設置。移動とエネルギーを遮る。",
             "使うたびに幅広い弧と細長い形に変化。",
-            "遠くの光球にも届く。使い切ったら再装填。",
+            "左右の同じ番号に装備。左手で発射、右手でズーム。",
             "押している間、連続発動。使い切ったら再装填。"
         };
         static readonly string[] Notices = { "", "再使用までお待ちください", "残量 0   /   リロードしてください",
             "平らで開けた場所に設置できます", "リロードできません", "魂が足りません",
-            "光球に命中", "反動をシールドで吸収", "反動   /   駆動の耐久が低下", "壁に命中" };
+            "光球に命中", "反動をシールドで吸収", "反動   /   駆動の耐久が低下", "壁に命中",
+            "左右の同じ番号に装備して選択してください" };
         static Rect Socket(int i) => new(184 + i / 3 * 194, 222 + i % 3 * 87, 182, 75);
         static Rect Catalog(int i) => new(592, 172 + 48 * i, 504, 43);
         static readonly Rect ApplyGear = new(788, 583, 308, 53);
@@ -78,7 +79,9 @@ namespace Soul
                 var def = trial.Tune.Abilities[Loadout.At(draft, i)];
                 RectFill(box.x, box.y, box.width, box.height, i == socket ? 0x235064 : box.Contains(mouse) ? 0x294259 : Panel);
                 RectFill(box.x, box.y, 4, box.height, i == socket ? Mint : def.Color);
-                Text(box.x+16, box.y+6, 142, 23, $"0{i%3+1}    /    {def.Category}", 13, def.Color);
+                bool missing = def.RequiresScope && Loadout.At(draft, (i+3)%6) != def.Id;
+                string category = missing ? "反対側が未装備" : def.RequiresScope ? "両手" : def.Category;
+                Text(box.x+16, box.y+6, 156, 23, $"0{i%3+1}    /    {category}", 13, missing ? Orange : def.Color);
                 Text(box.x+16, box.y+29, 158, 39, def.Name, 19);
             }
             for (int i = 0; i < 7; i++)
@@ -91,7 +94,7 @@ namespace Soul
                 RectFill(rect.x, rect.y, 4, rect.height, def.Color);
                 Text(610, rect.y, 156, 43, def.Name, 17, def.Color);
                 Text(770, rect.y, 120, 43, def.Category, 14, Muted);
-                Text(878, rect.y, 110, 43, def.Id == Ability.Asteroid ? $"魂 {def.Cost}～{def.Cost*3}" : $"魂 {def.Cost}", 15);
+                Text(878, rect.y, 110, 43, def.Id == Ability.SoulOrb ? $"魂 {def.Cost}～{def.Cost*3}" : $"魂 {def.Cost}", 15);
                 bool taken = Loadout.Replace(draft, socket, def.Id) == draft;
                 Text(982, rect.y, 96, 43, selected == def.Id ? "選択中" : taken ? "装備済" : "", 14, Mint, TextAnchor.MiddleRight);
             }
@@ -110,12 +113,22 @@ namespace Soul
             }
         }
 
-        string SlotStatus(AbilitySlot slot)
+        string SlotStatus(int index, bool chosen)
         {
+            var run = trial.Powers;
+            var slot = run.Slots[index];
+            if (slot.Def.RequiresScope)
+            {
+                if (slot != run.Slots[(index+3)%6]) return "同番号に装備";
+                if (chosen && !run.Scoped) return "番号で両手選択";
+            }
+            if (chosen && run.DualOrb && index >= 3) return run.OutputStep == 0 ? "出力を選択" : $"出力 {run.Output} / 3";
             if (slot.Active) return $"耐久 {slot.Amount}   {slot.Wait:0.0}s";
             if (slot.Wait > 0) return (slot.Reloading ? "装填 " : "待機 ") + $"{slot.Wait:0.0}s";
             if (slot.Def.Capacity > 0 && slot.Amount == 0) return "要リロード";
-            if (slot.Def.Cost > trial.Body.Remaining) return "魂不足";
+            int cost = slot.Def.Cost * (chosen && run.DualOrb ? run.Output : 1);
+            if (cost > trial.Body.Remaining) return "魂不足";
+            if (chosen && run.DualOrb) return $"出力 {run.Output}   魂 {cost}";
             return slot.Def.Capacity > 0 ? $"{slot.Amount} / {slot.Def.Capacity}" : $"使用可   {slot.Def.Cost}";
         }
 
@@ -124,6 +137,16 @@ namespace Soul
             if (trial.Body.Out) return;
             var run = trial.Powers;
             var c = trial.Bindings;
+            if (run.Zoomed)
+            {
+                for (int i = -5; i <= 5; i++)
+                {
+                    if (i == 0) continue;
+                    float size = i % 5 == 0 ? 16 : 7;
+                    RectFill(640 + i*24, 360-size/2, 1, size, Mint);
+                    RectFill(640-size/2, 360+i*24, size, 1, Mint);
+                }
+            }
             for (int h = 0; h < 2; h++)
             {
                 float x = 274 + h * 374;
@@ -131,7 +154,10 @@ namespace Soul
                 var hand = run.Hands[h];
                 RectFill(x, 506, 358, 101, Ink, .94f);
                 RectFill(x, 506, 358, 3, focus ? Mint : 0x40536a);
-                string side = h == 0 ? "左手  /  " + c.Label(Command.UseLeft) : "右手  /  " + c.Label(Command.UseRight);
+                string action = h == 0 ? "左手" : "右手";
+                if (run.Scoped) action = h == 0 ? "発射" : run.Zoomed ? "拡大中" : "ズーム";
+                if (run.DualOrb) action = h == 0 ? "発射" : "出力変更";
+                string side = action + "  /  " + c.Label(h == 0 ? Command.UseLeft : Command.UseRight);
                 Text(x+11, 509, 148, 34, side, 14, focus ? Mint : Paper);
                 Text(x+150, 509, 196, 34, focus ? $"変更中  [{c.Label(Command.Hand)}]   装填  [{c.Label(Command.Reload)}]" : "", 13, Mint, TextAnchor.MiddleRight);
                 for (int i = 0; i < 3; i++)
@@ -142,7 +168,7 @@ namespace Soul
                     RectFill(a, 543, 113, 57, chosen ? 0x29495e : Panel);
                     if (chosen) RectFill(a, 597, 113, 3, slot.Def.Color);
                     Text(a, 544, 113, 28, c.Label(Command.Slot1+i) + "  " + slot.Def.Name, 13, chosen ? slot.Def.Color : Paper, TextAnchor.MiddleCenter);
-                    string state = chosen && hand.Charge > 0 ? $"出力 {hand.Level}   魂 {hand.Level*slot.Def.Cost}" : SlotStatus(slot);
+                    string state = SlotStatus(h*3+i, chosen);
                     Text(a, 570, 113, 23, state, 12, chosen ? Paper : Muted, TextAnchor.MiddleCenter);
                 }
             }

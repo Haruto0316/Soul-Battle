@@ -162,10 +162,10 @@ namespace Soul
                 }
                 Ring(center, Vector3.forward*r, Vector3.right*r, .055f, shield.Def.Color);
             }
-            if (h.Charge > 0)
+            if (t.Powers.DualOrb)
             {
-                float r = .11f + (float)h.Charge*.22f;
-                Ring(origin, right*r, Vector3.up*r, .052f, t.Tune.Abilities[Ability.Asteroid].Color, time*210, 360, 6);
+                float r = .11f * t.Powers.Output;
+                Ring(origin, right*r, Vector3.up*r, .052f, t.Tune.Abilities[Ability.SoulOrb].Color, time*210, 360, 6);
             }
             var def = t.Tune.Abilities[h.Last];
             if (flash.Run != t.Powers) { flash.Run = t.Powers; flash.Start = -10; flash.Serial = 0; }

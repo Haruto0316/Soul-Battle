@@ -29,7 +29,7 @@ namespace Soul
             BrokenSpeed = values["brokenSpeed"];
             BrokenJump = values["brokenJump"];
             BrokenView = values["brokenView"];
-            if (SoulStep >= 100 || SpeedStep >= 1 || JumpStep >= 1 || ViewStep > 20 ||
+            if (SoulStep >= Aptitude.BaseSoul || SpeedStep >= 1 || JumpStep >= 1 || ViewStep > 20 ||
                 BrokenSpeed > 1 || BrokenJump > 1 || BrokenView > 1)
                 throw new InvalidDataException("Invalid aptitude settings");
             durability = new[] { Whole(values["driveDurability"]), Whole(values["liftDurability"]), Whole(values["sensorDurability"]) };
@@ -45,6 +45,7 @@ namespace Soul
     // Four allocations start one point below base. The final point buys a passive or extra capacity.
     public sealed class Aptitude
     {
+        public const int BaseSoul = 1000, MaxSoul = 5000;
         public const int Patterns = 243;
         public readonly byte Code;
         public readonly Passive Ability;
@@ -82,13 +83,13 @@ namespace Soul
                 }
                 if (Ability == Passive.None) points[0]++;
             }
-            Maximum = Limit(100 + points[0] * tune.Soul.SoulStep);
+            Maximum = Limit(BaseSoul + points[0] * tune.Soul.SoulStep);
             SpeedFactor = 1 + points[1] * tune.Soul.SpeedStep;
             ViewAngle = Math.Max(30, Math.Min(110, tune.FieldOfView + points[2] * tune.Soul.ViewStep));
             JumpHeight = Math.Max(.1, tune.Jump + points[3] * tune.Soul.JumpStep);
         }
 
-        public static int Limit(int value) { return Math.Max(0, Math.Min(500, value)); }
+        public static int Limit(int value) { return Math.Max(0, Math.Min(MaxSoul, value)); }
     }
 
     public sealed class VirtualBody

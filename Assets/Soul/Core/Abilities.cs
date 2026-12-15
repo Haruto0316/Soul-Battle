@@ -4,11 +4,12 @@ using System.IO;
 
 namespace Soul
 {
-    public enum Ability { Shield, Blade, Asteroid, Wall, Scorpion, Sniper, Gunner }
+    public enum Ability { Shield, Blade, SoulOrb, Wall, Scorpion, Sniper, MachineGun }
 
     public sealed class AbilityDef
     {
         public readonly Ability Id;
+        public readonly bool RequiresScope;
         public readonly string Name, Category, Animation;
         public readonly int Cost, Effect, Durability, Capacity, Color, Tone;
         public readonly double Range, Duration, Delay, Reload;
@@ -23,7 +24,8 @@ namespace Soul
         public AbilityDef(string line)
         {
             var a = line.Split('|');
-            if (a.Length != 14) throw new InvalidDataException(line);
+            RequiresScope = a.Length == 15 && a[14] == "scope";
+            if (a.Length != 14 && !RequiresScope) throw new InvalidDataException(line);
             Id = (Ability)Enum.Parse(typeof(Ability), a[0]);
             Name = a[1];
             Category = a[2];
@@ -67,7 +69,7 @@ namespace Soul
     // Six 3-bit IDs. Slots 0..2 belong to the left hand, 3..5 to the right.
     public static class Loadout
     {
-        public const int Initial = 0 | (1 << 3) | (3 << 6) | (2 << 9) | (6 << 12) | (5 << 15);
+        public const int Initial = 0 | (1 << 3) | (5 << 6) | (2 << 9) | (6 << 12) | (5 << 15);
         public static Ability At(int packed, int index) { return (Ability)((packed >> (3 * index)) & 7); }
         public static bool Valid(int packed)
         {
@@ -132,7 +134,6 @@ namespace Soul
     public sealed class HandState
     {
         public int Selected;
-        public double Charge;
         public bool Repeating, Wide;
         public byte Serial;
         public Ability Last;
@@ -140,7 +141,6 @@ namespace Soul
         public double Distance;
         public Block Barrier;
 
-        public int Level { get { return Charge >= .9 ? 3 : Charge >= .4 ? 2 : 1; } }
-        public void Cancel() { Charge = 0; Repeating = false; }
+        public void Cancel() { Repeating = false; }
     }
 }

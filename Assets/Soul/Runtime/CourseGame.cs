@@ -85,12 +85,21 @@ namespace Soul
             Application.runInBackground = background = true;
             BeginCourse(2);
             Game.Bindings = new Controls();
-            Game.Equip(Loadout.Initial);
-            Game.Keyboard.Press("Mouse1", Game.Bindings);
-            Game.Keyboard.Press("Mouse2", Game.Bindings);
+            Game.Equip(Loadout.Replace(Loadout.Initial, 0, Ability.SoulOrb));
+            for (int i = 0; i < 2; i++)
+            {
+                Game.Keyboard.Press("Mouse2", Game.Bindings);
+                Game.Keyboard.Release("Mouse2");
+            }
             yield return new WaitForSecondsRealtime(.65f);
             DrawPreview(System.IO.Path.Combine(path, "ability-course.png"));
+            Game.Equip(Loadout.Replace(Loadout.Initial, 2, Ability.Sniper));
+            Game.Keyboard.Press("D3", Game.Bindings);
+            Game.Keyboard.Press("Mouse2", Game.Bindings);
+            yield return new WaitForSecondsRealtime(.25f);
+            DrawPreview(System.IO.Path.Combine(path, "ability-zoom.png"));
             Game.Pause(true);
+            RefreshView();
             hud.OpenEquipment();
             yield return null;
             DrawPreview(System.IO.Path.Combine(path, "ability-menu.png"));
@@ -129,7 +138,7 @@ namespace Soul
         {
             Motor m = Game.Player;
             Game.Aspect = Mathf.Clamp(View.aspect, .1f, 10);
-            View.fieldOfView = (float)Game.Body.ViewAngle;
+            View.fieldOfView = (float)Game.ViewAngle;
             if (Game.Profile.Code == 0)
             {
                 View.fieldOfView = 42;
@@ -226,7 +235,11 @@ namespace Soul
                 Game.Pause(!Game.Paused);
             else if (!Game.Paused)
                 Game.Keyboard.Press(key, Game.Bindings);
-            if (wasPaused != Game.Paused) Capture();
+            if (wasPaused != Game.Paused)
+            {
+                Capture();
+                RefreshView();
+            }
         }
 
         public static string KeyName(Key key)
