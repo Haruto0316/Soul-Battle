@@ -104,6 +104,7 @@ namespace Soul
     public sealed class Tuning
     {
         public readonly SoulRules Soul;
+        public readonly int ContactLoss;
         public readonly AbilityBook Abilities;
         public readonly double Walk, Dash, Crouch, Jump, Gravity, CameraDistance, FieldOfView, ScopeZoom;
 
@@ -123,6 +124,8 @@ namespace Soul
                 values.Add(pair[0].Trim(), number);
             }
             Soul = new SoulRules(values);
+            ContactLoss = (int)values["contactLoss"];
+            if (ContactLoss < 1 || ContactLoss > 100) throw new InvalidDataException("Invalid contact loss");
             Walk = values["walk"];
             Dash = values["dash"];
             Crouch = values["crouch"];

@@ -127,7 +127,8 @@ namespace Soul
             vertices.Clear(); colors.Clear(); indices.Clear();
             if (local.Profile.Code != 0)
             {
-                foreach (var b in AbilityRun.Beacons) Beacon(Point(b), time);
+                if (local.Match == null)
+                    foreach (var b in AbilityRun.Beacons) Beacon(Point(b), time);
                 for (int i = 0; i < local.Field.Length; i++)
                 {
                     var t = local.Field[i];

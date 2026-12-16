@@ -128,7 +128,7 @@ namespace Soul
                 return;
             }
             if (key != "Mouse1") return;
-            if (ResetRun.Contains(mouse)) { Inspecting = false; room.Restart(); return; }
+            if (room.Match == null && ResetRun.Contains(mouse)) { Inspecting = false; room.Restart(); return; }
             if (room.Active) return;
             VirtualBody body = trial.Body;
             if (Spend.Contains(mouse)) body.Spend(10);
@@ -147,7 +147,7 @@ namespace Soul
             Button(new Rect(766, 106, 184, 38), "診断ヒント  " + (hints ? "ON" : "OFF"), false, 15);
             Text(330, 157, 620, 42, $"魂   {b.Remaining} / {b.Profile.Maximum}      {Benefits[(int)b.Profile.Ability]}", 21, b.Out ? Orange : Mint);
             Text(330, 203, 620, 34, $"歩行   {trial.Tune.Walk*b.SpeedFactor:F2} m/s       ジャンプ   {b.JumpHeight:F2} m       視野角   {b.ViewAngle:F0}°", 17);
-            Text(330, 246, 630, 36, b.Out ? "脱落しました。新しい走行で復帰できます。" :
+            Text(330, 246, 630, 36, room.Match != null ? "市街地戦では試合終了後に魂と耐久が戻ります。" : b.Out ? "脱落しました。新しい走行で復帰できます。" :
                 room.Active ? "消費・破損のテストは一人用で行えます。" : "一人用テスト    /    新しい走行を始めると魂と耐久値が戻ります。", 15, Muted);
             for (int i = 0; i < 3; i++)
             {
@@ -166,7 +166,7 @@ namespace Soul
                 Button(Drain, "残りの魂をすべて消費", false, 16);
             }
             Button(Return, "設定に戻る", false, 17);
-            Button(ResetRun, "新しい走行を始める", true, 17);
+            if (room.Match == null) Button(ResetRun, "新しい走行を始める", true, 17);
         }
     }
 }

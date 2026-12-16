@@ -29,7 +29,9 @@ namespace Soul
             int guestLayout = Loadout.Replace(Loadout.Initial, 0, Ability.Scorpion);
             trial.Equip(host ? Loadout.Initial : Loadout.Configure(Loadout.Configure(guestLayout, 1, 4), 4, 3));
             bool advertised = false, moving = false, verified = false;
-            double deadline = Time.realtimeSinceStartupAsDouble + 85;
+            bool full = Array.IndexOf(Environment.GetCommandLineArgs(), "-fullMatch") >= 0;
+            double deadline = Time.realtimeSinceStartupAsDouble + (full ? 400 : 85);
+            bool synced = false, result = false;
             double completeAt = 0;
             network.Open(host, relay, code, host ? "probe-host" : "probe-client");
             while (network.Active && Time.realtimeSinceStartupAsDouble < deadline)
@@ -59,7 +61,31 @@ namespace Soul
                     completeAt = Time.realtimeSinceStartupAsDouble;
                     Debug.Log($"ROOM_SYNC self={network.Self} count={network.Count} sent={network.SentBytes} received={network.ReceivedBytes} meanUpdateMs={network.MeanUpdateMs:F3}");
                 }
-                if (verified && (host ? network.Count == 1 : Time.realtimeSinceStartupAsDouble - completeAt > 1))
+                double now = Time.realtimeSinceStartupAsDouble;
+                if (verified && host && network.Match == null && now - completeAt > 1.5)
+                {
+                    network.StartMatch();
+                    network.Match.Break(0);
+                    network.Match.Break(2);
+                    completeAt = now;
+                }
+                var match = network.Match;
+                if (match == null) continue;
+                if (!match.Finished && trial.Match == match && match.Removed(0) && match.Removed(2) &&
+                    (network.Player(0).Player.Position - network.Player(1).Player.Position).Length > 1)
+                    synced = true;
+                if (host && !full && !match.Finished && now - completeAt > 2)
+                    match.Contact(trial, network.Player(1), 1000, Module.Drive);
+                if (!result && verified && synced && match.Finished && trial.Match == null &&
+                    trial.Body.Remaining == trial.Profile.Maximum &&
+                    (full ? match.Remaining == 0 && match.Score(0) == 2 && match.Score(1) == 2 :
+                        match.Remaining > 0 && match.Score(0) == 3 && match.Score(1) == 0))
+                {
+                    Debug.Log($"ROOM_CITY ticks={match.Remaining} points={match.Score(0)}/{match.Score(1)}");
+                    completeAt = now;
+                    result = true;
+                }
+                if (result && (host ? network.Count == 1 : now - completeAt > 1))
                 {
                     network.Stop();
                     Debug.Log("ROOM_PASS");

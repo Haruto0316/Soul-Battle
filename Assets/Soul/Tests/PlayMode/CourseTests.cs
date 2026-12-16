@@ -374,6 +374,57 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator PracticeCityMenuDestructionAndResults()
+        {
+            var keys = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            const string pref = "controls.v1";
+            string old = PlayerPrefs.GetString(pref);
+            bool saved = PlayerPrefs.HasKey(pref);
+            try
+            {
+                yield return Tap(keys, Key.Escape);
+                yield return Click(mouse, 493, 567);
+                yield return null;
+                var room = course.Room;
+                Assert.IsTrue(room.Solo);
+                Assert.AreEqual(4, room.Count);
+                Assert.IsTrue(course.transform.Find("Tide Square").gameObject.activeSelf);
+                Assert.IsFalse(course.transform.Find("Flight deck").gameObject.activeSelf);
+                room.Match.Break(0);
+                room.Match.Break(2);
+                yield return null;
+                yield return null;
+                Assert.IsFalse(course.transform.Find("Tide Square/Panel 0").gameObject.activeSelf);
+                Assert.IsFalse(course.transform.Find("Tide Square/Panel 2").gameObject.activeSelf);
+                Assert.IsTrue(course.transform.Find("Tide Square/Panel 4").gameObject.activeSelf);
+                yield return Tap(keys, Key.Escape);
+                int paused = room.Match.Remaining;
+                yield return null;
+                Assert.AreEqual(paused, room.Match.Remaining);
+                yield return Tap(keys, Key.Escape);
+                room.Match.Contact(course.Game, room.Player(1), 500, Module.Drive);
+                room.Match.Contact(course.Game, room.Player(3), 500, Module.Drive);
+                yield return new WaitForSecondsRealtime(.1f);
+                Assert.IsTrue(room.Match.Finished);
+                Assert.AreEqual(6, room.Match.Score(0));
+                Assert.IsTrue(course.Game.Paused);
+                yield return Click(mouse, 650, 576);
+                Assert.IsFalse(room.Active);
+                Assert.IsTrue(course.transform.Find("Flight deck").gameObject.activeSelf);
+                Assert.AreEqual(course.Game.Profile.Maximum, course.Game.Body.Remaining);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keys);
+                InputSystem.RemoveDevice(mouse);
+                if (saved) PlayerPrefs.SetString(pref, old);
+                else PlayerPrefs.DeleteKey(pref);
+                PlayerPrefs.Save();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator JoinFromMenuAndSeeHostLeave()
         {
             using var host = new RoomSession(new Trial(course.Game.Tune, new Controls(), code: 3));
@@ -411,6 +462,26 @@ namespace Soul.Tests
                 yield return Click(mouse, 920, 82);
                 yield return Click(mouse, 540, 332);
                 Assert.IsTrue(course.Room.Host && course.Room.Ready, course.Room.Status);
+                host.Open(false, false, course.Room.Code);
+                until = Time.realtimeSinceStartupAsDouble + 8;
+                while (!host.Ready && Time.realtimeSinceStartupAsDouble < until)
+                {
+                    host.Update(.016);
+                    yield return null;
+                }
+                Assert.IsTrue(host.Ready);
+                yield return Tap(keyboard, Key.Escape);
+                yield return Click(mouse, 920, 82);
+                yield return Click(mouse, 600, 414);
+                Assert.IsNotNull(course.Room.Match);
+                Assert.IsFalse(course.Game.Paused);
+                until = Time.realtimeSinceStartupAsDouble + 5;
+                while (host.Match == null && Time.realtimeSinceStartupAsDouble < until)
+                {
+                    host.Update(.016);
+                    yield return null;
+                }
+                Assert.IsNotNull(host.Match);
                 yield return Tap(keyboard, Key.Escape);
                 yield return Click(mouse, 920, 82);
                 yield return Click(mouse, 795, 550);

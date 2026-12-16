@@ -1,4 +1,4 @@
-param([switch]$Relay)
+param([switch]$Relay, [switch]$FullMatch)
 $ErrorActionPreference = 'Stop'
 $build = Join-Path (Split-Path $PSScriptRoot -Parent) 'Builds'
 $exe = Join-Path $build 'Windows-x64\SoulCourse.exe'
@@ -9,12 +9,13 @@ $guestLog = Join-Path $build "room-$id-guest.log"
 
 function Start-RoomProbe([string]$Role, [string]$Log) {
     $options = @('-batchmode', '-nographics', '-logFile', ('"{0}"' -f $Log), '-roomProbe', $mode, $Role)
+    if ($FullMatch) { $options += '-fullMatch' }
     Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList $options
 }
 
 function Get-RoomResult([string]$Log) {
     if (Test-Path -LiteralPath $Log) {
-        Get-Content -LiteralPath $Log -Encoding UTF8 | Where-Object {$_ -match '^ROOM_(SYNC|PASS|FAIL)'}
+        Get-Content -LiteralPath $Log -Encoding UTF8 | Where-Object {$_ -match '^ROOM_(SYNC|CITY|PASS|FAIL)'}
     }
 }
 
@@ -29,7 +30,7 @@ while (!$server.HasExited -and [DateTime]::UtcNow -lt $until) {
 }
 if (!$match) { Get-RoomResult $hostLog; throw "Room unavailable. See $hostLog" }
 $client = Start-RoomProbe $match.Matches[0].Groups[1].Value $guestLog
-$clientDone = $client.WaitForExit(110000)
+$clientDone = $client.WaitForExit($(if ($FullMatch) { 430000 } else { 110000 }))
 $serverDone = $server.WaitForExit(40000)
 $left = Get-RoomResult $hostLog
 $right = Get-RoomResult $guestLog
@@ -39,4 +40,4 @@ if (!$clientDone -or !$serverDone -or $server.ExitCode -ne 0 -or $client.ExitCod
     $left -notcontains 'ROOM_PASS' -or $right -notcontains 'ROOM_PASS') {
     throw "Room test failed. See $hostLog and $guestLog"
 }
-Write-Output "$mode test passed. Two Windows players exchanged movement and disconnected."
+Write-Output "$mode test passed. Two Windows players synchronized the city match and results."

@@ -50,11 +50,12 @@ namespace Soul
                 () => trial.Bindings.ToggleCrouch = !trial.Bindings.ToggleCrouch));
             buttons.Add((new Rect(226, 598, 149, 49), () => "終了", Quit));
             buttons.Add((new Rect(389, 598, 195, 49), () => "初期設定に戻す", () => trial.Bindings = new Controls()));
-            buttons.Add((new Rect(598, 598, 212, 49), () => "最初から走る", room.Restart));
+            buttons.Add((new Rect(598, 598, 212, 49), () => room.Match == null ? "最初から走る" : "装備を確認",
+                () => { if (room.Match == null) room.Restart(); else OpenEquipment(); }));
             buttons.Add((new Rect(392, 64, 187, 42), () => "能力装備", OpenEquipment));
             buttons.Add((new Rect(595, 64, 199, 42), () => "魂・仮想身体", () => Inspecting = true));
-            buttons.Add((new Rect(810, 64, 244, 42), () => room.Ready ? "ルーム情報・退出" : "マルチプレイ",
-                () => rooms = true));
+            buttons.Add((new Rect(810, 64, 244, 42), () => room.Solo ? "市街地練習を終了" : room.Ready ? "ルーム情報・退出" : "マルチプレイ",
+                () => { if (room.Solo) room.Stop(); else rooms = true; }));
             buttons.Add((new Rect(824, 598, 230, 49), () => "再開", () => trial.Pause(false)));
         }
 
@@ -88,6 +89,7 @@ namespace Soul
             if (Waiting || !trial.Paused) return;
             UpdateLayout();
             if (rooms) { ClickRoom(); return; }
+            if (!room.Active && PracticeButton.Contains(mouse)) { room.PracticeCity(); return; }
             foreach (var button in buttons)
             {
                 if (!button.Area.Contains(mouse)) continue;
@@ -156,10 +158,12 @@ namespace Soul
         void DrawPanels()
         {
             if (trial.Profile.Code == 0) Questionnaire();
+            else if (room.Match?.Finished == true) ResultsPanel();
             else if (Equipping) EquipmentPanel();
             else if (Inspecting) BodyPanel();
             else if (trial.Paused && rooms) RoomPanel();
             else if (trial.Paused) Menu();
+            else if (trial.Match != null) CityOverlay();
             else if (trial.InScope) { SoulOverlay(); ScopeStatus(); }
             else { Status(); RoomOverlay(); SoulOverlay(); AbilityOverlay(); }
         }
@@ -257,9 +261,10 @@ namespace Soul
             RectFill(226, 485, 828, 1, 0x354861);
             Text(226, 499, 145, 36, "マウス感度", 16);
             Text(396, 499, 60, 36, (c.Sensitivity * .1f).ToString("0.0"), 17, Paper, TextAnchor.MiddleCenter);
-            Text(226, 548, 818, 33, Waiting ? (editing == (int)Command.Menu ?
+            if (!room.Active && !Waiting) Button(PracticeButton, "市街地で練習    /    2 対 2・NPC 3 人・5 分", false, 16);
+            else Text(226, 548, 818, 33, Waiting ? (editing == (int)Command.Menu ?
                 "現在のキーを押すと変更せずに戻ります。" : "Esc で割り当てをキャンセル") :
-                "移動とマウス視点でコースを進み、ジャンプ・しゃがみ・ダッシュを順番に試せます。", 14, Muted);
+                room.Match == null ? "ルーム情報からホストが市街地戦を開始できます。" : room.Solo ? "練習を一時停止しました。" : "設定中も試合は進行します。", 14, Muted);
         }
 
         static void Quit()

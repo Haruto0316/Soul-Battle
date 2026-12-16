@@ -51,7 +51,7 @@ namespace Soul
             {
                 RectFill(402, 310, 476, 100, Ink, .97f);
                 Text(414, 319, 452, 44, "魂が尽きました", 25, Orange, TextAnchor.MiddleCenter);
-                Text(414, 363, 452, 34, trial.Bindings.Label(Command.Menu) + "   /   最初から走る", 16, Paper, TextAnchor.MiddleCenter);
+                Text(414, 363, 452, 34, trial.Match == null ? trial.Bindings.Label(Command.Menu) + "   /   最初から走る" : "脱落    /    試合終了を待っています", 16, Paper, TextAnchor.MiddleCenter);
                 return;
             }
             if (b.Profile.Ability == Passive.Map) MiniMap();
@@ -59,6 +59,7 @@ namespace Soul
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
                 var other = room.Player(i);
+                if (trial.Match != null && trial.Match.Team(i) == trial.Match.Team(trial.Seat)) continue;
                 if (other == null || other == trial || !Visible(other, trial)) continue;
                 RectFill(538, 98, 204, 40, Ink, .94f);
                 Text(538, 98, 204, 40, "視線を感知", 18, Orange, TextAnchor.MiddleCenter);
@@ -70,21 +71,24 @@ namespace Soul
         {
             RectFill(1100, 102, 148, 215, Ink, .94f);
             Text(1114, 105, 120, 29, "マップ認識", 14, Mint, TextAnchor.MiddleCenter);
-            foreach (Block block in Course.Solids)
-                RectFill(1174 + (float)block.Min.X*3, 274 - (float)block.Max.Z*3,
-                    (float)block.Size.X*3, (float)block.Size.Z*3, block.Max.Y <= 0 ? Panel : 0x57738c);
+            float unit = trial.Match == null ? 3 : 2.35f;
+            float cy = trial.Match == null ? 274 : 221;
+            foreach (Block block in trial.Player.Solids)
+                RectFill(1174 + (float)block.Min.X*unit, cy - (float)block.Max.Z*unit,
+                    (float)block.Size.X*unit, (float)block.Size.Z*unit, block.Max.Y <= 0 ? Panel : 0x57738c);
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
                 Trial other = room.Player(i);
-                if (other != null && other != trial && !other.Body.Out) Marker(other, Orange);
+                if (other != null && other != trial && !other.Body.Out) Marker(other, trial.Match != null && trial.Match.Team(i) == trial.Match.Team(trial.Seat) ? Paper : Orange);
             }
             Marker(trial, Mint);
         }
 
-        static void Marker(Trial player, int color)
+        void Marker(Trial player, int color)
         {
             V p = player.Player.Position;
-            RectFill(1171 + (float)p.X*3, 271 - (float)p.Z*3, 6, 6, color);
+            float unit = trial.Match == null ? 3 : 2.35f;
+            RectFill(1171 + (float)p.X*unit, (trial.Match == null ? 271 : 218) - (float)p.Z*unit, 6, 6, color);
         }
     }
 }

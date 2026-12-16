@@ -150,6 +150,69 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator MatchStateReplicatesAndResetsForRematch()
+        {
+            var first = Create();
+            var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(3);
+            using var host = new RoomSession(first, 17987);
+            using var guest = new RoomSession(second, 17987);
+            host.Open(true, false);
+            host.StartMatch();
+            Assert.IsNull(host.Match);
+            guest.Open(false, false, host.Code);
+            yield return Pump(host, guest, () => guest.Ready);
+            guest.StartMatch();
+            Assert.IsNull(guest.Match);
+            host.StartMatch();
+            yield return Pump(host, guest, () => second.Match != null);
+            Assert.AreEqual(host.Match.Seed, guest.Match.Seed);
+            Assert.AreEqual(host.Match.Team(1), guest.Match.Team(1));
+            Assert.Less((second.Player.Position - host.Player(1).Player.Position).Length, .01);
+            host.Match.Break(1);
+            host.Match.Break(32);
+            host.Match.Contact(first, host.Player(1), 10, Module.Sensor);
+            yield return Pump(host, guest, () => guest.Match.Removed(1) && guest.Match.Removed(32));
+            Assert.AreEqual(host.Player(1).Body.Remaining, second.Body.Remaining);
+            Assert.AreEqual(first.Player.Solids.Length, second.Player.Solids.Length);
+            int remaining = second.Body.Remaining;
+            guest.Restart();
+            Assert.AreEqual(remaining, second.Body.Remaining);
+            host.Match.Contact(first, host.Player(1), 500, Module.Drive);
+            yield return Pump(host, guest, () => guest.Match.Finished);
+            Assert.AreEqual(3, guest.Match.Score(0));
+            Assert.AreEqual(0, guest.Match.Score(1));
+            Assert.IsNull(second.Match);
+            Assert.AreEqual(second.Profile.Maximum, second.Body.Remaining);
+            host.ReturnToCourse();
+            yield return Pump(host, guest, () => guest.Match == null);
+            host.StartMatch();
+            yield return Pump(host, guest, () => guest.Match != null);
+            Assert.AreEqual(0ul, guest.Match.Broken);
+            guest.Stop();
+            yield return Pump(host, guest, () => host.Match.Finished);
+            Assert.AreEqual(2, host.Match.Score(0));
+            Assert.AreEqual(0, host.Match.Kills[0]);
+        }
+
+        [Test]
+        public void CompleteRosterFitsOnePacket()
+        {
+            var game = Create();
+            game.Diagnose(2);
+            var match = new CityMatch(44, 4095);
+            var bytes = new DataStreamWriter(1200, Allocator.Temp);
+            bytes.WriteUInt(1);
+            bytes.WriteByte(3);
+            bytes.WriteByte(1);
+            bytes.WriteByte(12);
+            RoomWire.WriteMatch(ref bytes, match);
+            for (int i = 0; i < 12; i++) RoomWire.WritePose(ref bytes, i, game);
+            Assert.AreEqual(RoomWire.HeaderBytes + 12 * RoomWire.PoseBytes, bytes.Length);
+        }
+
+        [UnityTest]
         public IEnumerator RejectWrongCodeThenJoinMoveAndLeave()
         {
             var first = Create();

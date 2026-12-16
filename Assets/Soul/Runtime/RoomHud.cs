@@ -12,6 +12,7 @@ namespace Soul
         static readonly Rect RelayTab = new(648, 194, 312, 54);
         static readonly Rect Create = new(320, 305, 640, 54);
         static readonly Rect Join = new(740, 411, 220, 57);
+        static readonly Rect StartCity = new(320, 391, 640, 52);
         static readonly Rect Back = new(320, 535, 200, 46);
         static readonly Rect Leave = new(666, 535, 294, 46);
 
@@ -20,7 +21,7 @@ namespace Soul
             CancelBinding();
             Inspecting = false;
             Equipping = false;
-            rooms = !room.Ready;
+            rooms = !room.Ready && trial.Paused && room.Status != "";
             entered = "";
         }
 
@@ -52,7 +53,8 @@ namespace Soul
             if (Back.Contains(mouse)) GoBack();
             else if (room.Active)
             {
-                if (Leave.Contains(mouse)) { room.Stop(); rooms = false; }
+                if (StartCity.Contains(mouse) && room.Ready && room.Host && room.Match == null) room.StartMatch();
+                else if (Leave.Contains(mouse)) { room.Stop(); rooms = false; }
             }
             else if (LocalTab.Contains(mouse) || RelayTab.Contains(mouse))
             {
@@ -92,8 +94,11 @@ namespace Soul
                 if (room.Ready)
                 {
                     Text(320, 330, 630, 46, $"参加中   {room.Count} / {RoomWire.Capacity} 人     自分   P{room.Self+1:00}", 21);
-                    Text(320, 399, 630, 50, room.Host ? "コードを参加者に伝えてください。ホストが退出すると解散します。" :
-                        "退出すると一人用コースに戻ります。", 16, Muted);
+                    if (room.Host && room.Match == null && room.Count >= 2)
+                        Button(StartCity, "市街地戦を開始    /    5 分", true, 18);
+                    else Text(320, 399, 630, 50, room.Match != null ? "試合中です。ホストが退出するとルームは解散します。" :
+                        room.Host ? "参加コードを共有してください。2 人以上で市街地戦を開始できます。" :
+                        "市街地戦はホストが開始できます。", 16, Muted);
                     Text(320, 459, 630, 40, $"送信   {room.SentBytes / 1024} KiB      受信   {room.ReceivedBytes / 1024} KiB      更新平均   {room.MeanUpdateMs:F2} ms", 15, Mint);
                 }
                 Button(Leave, room.Ready ? (room.Host ? "解散して退出" : "退出") : "キャンセル", true, 16);
@@ -106,13 +111,17 @@ namespace Soul
             if (!room.Ready)
             {
                 RectFill(32, 143, 256, 32, Ink, .88f);
-                Text(48, 143, 224, 32, trial.Bindings.Label(Command.Menu) + "   /   マルチプレイ・設定", 14, Mint);
+                Text(48, 143, 232, 32, trial.Bindings.Label(Command.Menu) + "   /   市街地戦・マルチ・設定", 14, Mint);
                 return;
             }
             RectFill(409, 30, 462, 51, Ink, .92f);
             string kind = room.Relay ? "RELAY" : "LOCAL";
             Text(421, 30, 438, 51, $"{kind}    {room.Code}     /     P{room.Self+1:00}     /     {room.Count} 人",
                 19, Mint, TextAnchor.MiddleCenter);
+            RectFill(409, 83, 462, 32, Ink, .9f);
+            string hint = room.Host ? room.Count < 2 ? "市街地戦にはもう 1 人必要です" :
+                trial.Bindings.Label(Command.Menu) + " → ルーム情報・退出 → 市街地戦を開始" : "ホストが市街地戦を開始できます";
+            Text(409, 83, 462, 32, hint, 14, Paper, TextAnchor.MiddleCenter);
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
                 Trial other = room.Player(i);

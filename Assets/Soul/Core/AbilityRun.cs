@@ -162,8 +162,9 @@ namespace Soul
             V forward = V.Ahead.Turn(m.Yaw);
             V center = m.Position + forward * distance;
             wall = Wall(new V(center.X, 1.2, center.Z), Math.Abs(forward.Z) >= Math.Abs(forward.X));
-            if (!m.Grounded || Math.Abs(m.Position.Y) > .001 || wall.Min.X < -15 || wall.Max.X > 15 ||
-                wall.Min.Z < -8 || wall.Max.Z > 46) return false;
+            if (!m.Grounded || Math.Abs(m.Position.Y) > .001) return false;
+            if (owner.Match == null && (wall.Min.X < -15 || wall.Max.X > 15 || wall.Min.Z < -8 || wall.Max.Z > 46))
+                return false;
             foreach (var b in owner.Player.Solids)
             {
                 if (b.Max.Y <= 0) continue;
@@ -185,10 +186,20 @@ namespace Soul
             double near = (m.Eye - origin).Dot(forward);
             double distance = near + def.Range * (wide ? .68 : 1);
             AbilitySlot obstacle = null;
-            foreach (var b in Course.Solids) distance *= b.CameraFraction(origin, forward * distance);
+            var city = owner.Match;
+            int panel = -1;
+            foreach (var b in city == null ? Course.Solids : District.Streets)
+                distance *= b.CameraFraction(origin, forward * distance);
+            if (city != null)
+                for (int i = 0; i < District.Panels.Length; i++)
+                {
+                    if (city.Removed(i)) continue;
+                    double f = District.Panels[i].CameraFraction(origin, forward * distance);
+                    if (f < 1) { distance *= f; panel = i; }
+                }
             foreach (Trial t in owner.Field)
             {
-                if (t == null) continue;
+                if (t == null || t.Body.Out) continue;
                 for (int i = 0; i < 2; i++)
                 {
                     var wall = t.Powers.Find(i, Ability.Wall);
@@ -198,6 +209,34 @@ namespace Soul
                 }
             }
 
+            int value = def.Effect * hand.Power;
+            if (city != null)
+            {
+                Trial target = null;
+                Module module = Module.Drive;
+                foreach (var t in owner.Field)
+                {
+                    if (t == null || t.Body.Out || city.Team(t.Seat) == city.Team(owner.Seat)) continue;
+                    V delta = t.Player.Position + V.Up * (t.Player.Height*.5) - origin;
+                    double along = delta.Dot(forward);
+                    V off = delta - forward * along;
+                    double radius = Motor.Radius + width;
+                    if (along < near - .2 || along >= distance || off.X*off.X + off.Z*off.Z > radius*radius ||
+                        Math.Abs(off.Y) > t.Player.Height*.5 + width) continue;
+                    distance = along;
+                    target = t;
+                    module = off.Y < -.45 ? Module.Sensor : off.Y > .45 ? Module.Lift : Module.Drive;
+                }
+                hand.Distance = Math.Max(0, distance);
+                if (target != null)
+                {
+                    city.Contact(owner, target, value, module);
+                    Report(target.Body.Out ? (byte)13 : (byte)12);
+                }
+                else if (obstacle != null) { obstacle.Absorb(value); Report(9); }
+                else if (city.Break(panel)) Report(11);
+                return;
+            }
             bool hit = false;
             foreach (V beacon in Beacons)
             {
@@ -208,7 +247,6 @@ namespace Soul
                 hit = true;
             }
             hand.Distance = distance;
-            int value = def.Effect * hand.Power;
             if (hit)
             {
                 Score = Math.Min(65535, Score + value);

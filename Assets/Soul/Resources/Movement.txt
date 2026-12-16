@@ -22,3 +22,6 @@ sensorLoss=1
 brokenSpeed=0.72
 brokenJump=0.8
 brokenView=0.8
+
+# City match provisional SOUL loss per unabsorbed effect point
+contactLoss=4

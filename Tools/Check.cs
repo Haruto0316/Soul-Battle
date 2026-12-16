@@ -385,6 +385,92 @@ static class Checks
             "scope hit test starts at eye without shoulder offset");
     }
 
+    static Trial[] CityPlayers(int count)
+    {
+        var m = new CityMatch(177, (1 << count) - 1);
+        var players = new Trial[count];
+        for (int i = 0; i < count; i++)
+        {
+            players[i] = Game();
+            players[i].JoinField(players);
+            players[i].SetMatch(m, i);
+        }
+        return players;
+    }
+
+    static void CityRules()
+    {
+        bool safe = true, varied = false;
+        for (int seed = 1; seed <= 100; seed++)
+        {
+            var m = new CityMatch(seed, 4095);
+            for (int i = 0; i < 12; i++)
+            {
+                safe &= District.Free(m.Spawn(i)) && m.Survivors(m.Team(i)) == 3;
+                for (int j = 0; j < i; j++) safe &= (m.Spawn(i) - m.Spawn(j)).Length > 2 * Motor.Radius;
+            }
+            varied |= (m.Spawn(0) - new CityMatch(1,4095).Spawn(0)).Length > 1;
+        }
+        Check(safe && varied, "100 randomized city layouts for four teams, no overlapping spawns");
+        var p = CityPlayers(4);
+        var round = p[0].Match;
+        Check(!round.Contact(p[0],p[2],1000,Module.Sensor) && p[2].Body.Remaining == 1000, "friendly fire off");
+        Tap(p[1],"Mouse1");
+        int before = p[1].Body.Remaining;
+        round.Contact(p[0],p[1],12,Module.Drive);
+        Check(p[1].Body.Remaining == before && p[1].Powers.Slots[0].Amount == 24, "city shield absorbs contact");
+        round.Contact(p[0],p[1],40,Module.Drive);
+        Check(p[1].Body.Remaining < before && round.Score(0) == 0, "no score for partial contact");
+        round.Contact(p[2],p[1],500,Module.Sensor);
+        round.Contact(p[0],p[1],500,Module.Sensor);
+        round.Tick(p);
+        Check(round.Score(0) == 1 && !round.Finished, "one elimination once with assists");
+        p[3].Body.Spend(p[3].Body.Remaining);
+        round.Tick(p);
+        Check(round.Finished && round.Score(0) == 5 && round.Score(1) == 0 && round.Rank(0) == 1, "early finish and survival, no self exit credit");
+        Check(!round.Contact(p[1], p[0], 500, Module.Drive) && !round.Break(0), "frozen result");
+        p = CityPlayers(2);
+        round = p[0].Match;
+        for (int i = 0; i < 35999; i++) round.Tick(p);
+        Check(!round.Finished && round.Remaining == 1, "no early timeout");
+        round.Tick(p);
+        Check(round.Finished && round.Remaining == 0 && round.Score(0) == 2 && round.Rank(0) == round.Rank(1),
+            "five minute timeout, tied scores and ranks");
+        p = CityPlayers(2);
+        round = p[0].Match;
+        foreach (var player in p) player.Body.Spend(player.Body.Remaining);
+        round.Tick(p);
+        Check(round.Finished && round.Alive == 0 && round.Score(0) == 0 && round.Score(1) == 0, "zero teams left");
+        p = CityPlayers(2);
+        round = p[0].Match;
+        p[0].Player.ApplyPose(new V(-15,0,-21), default(V), 0, true, false, false);
+        p[0].Player.Aim(0,0);
+        p[1].Player.ApplyPose(new V(-14.38,0,-13), default(V), 0, true, false, false);
+        Tap(p[0],"Mouse2");
+        Check(round.Removed(1) && p[1].Body.Remaining == 1000, "first contact removes blocking panel only");
+        WaitFor(p[0], .7);
+        Tap(p[0],"Mouse2");
+        Check(p[1].Body.Remaining < 1000 && p[0].Powers.Notice == 12, "action travels through the new opening");
+        p[1].Player.ApplyPose(new V(-14,4,-14), default(V), 0, true, false, false);
+        p[1].Player.Aim(0, 1.25);
+        Tap(p[1],"Mouse2");
+        Check(round.Removed(2) && !round.Removed(4), "independent roof tile hit");
+        WaitFor(p[1], .85);
+        Check(Close(p[1].Player.Position.Y,0), "fall through missing floor");
+        p[0].SetMatch(null,0);
+        p[0].SetMatch(new CityMatch(178,3),0);
+        Check(p[0].Match.Broken == 0 && p[0].Body.Remaining == 1000 && p[0].Match.Score(0) == 0, "clean rematch");
+        p = CityPlayers(4);
+        round = p[0].Match;
+        for (int step = 0; step < CityMatch.Duration && !round.Finished; step++)
+        {
+            p[0].Advance(Motor.Step);
+            for (int i = 1; i < p.Length; i++) round.PracticeStep(p[i]);
+            round.Tick(p);
+        }
+        Check(round.Finished && round.Kills[0] + round.Kills[1] > 0, "practice opponents complete a simulated match");
+    }
+
     static void Main(string[] args)
     {
         tune = new Tuning(File.ReadAllText(args[0]), File.ReadAllText(args[1]));
@@ -395,6 +481,7 @@ static class Checks
         Powers();
         PairedAbilities();
         EquipmentOptions();
+        CityRules();
         Console.WriteLine("{0} checks passed", passed);
     }
 }

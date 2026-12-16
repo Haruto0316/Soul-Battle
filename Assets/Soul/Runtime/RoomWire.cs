@@ -10,8 +10,38 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5506;
-        public const int PoseBytes = 92, ControlBytes = 30;
+        public const uint Protocol = 0x534f5507;
+        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 7 + 23;
+
+        public static void WriteMatch(ref DataStreamWriter w, CityMatch match)
+        {
+            w.WriteInt(match?.Seed ?? 0);
+            w.WriteUShort((ushort)(match?.Participants ?? 0));
+            w.WriteUShort((ushort)(match?.Remaining ?? 0));
+            w.WriteUShort((ushort)(match?.Alive ?? 0));
+            w.WriteULong(match?.Broken ?? 0);
+            w.WriteByte((byte)(match?.Finished == true ? 1 : 0));
+            for (int i = 0; i < 4; i++) w.WriteByte((byte)(match?.Kills[i] ?? 0));
+        }
+
+        public static bool ReadMatch(ref DataStreamReader r, ref CityMatch match, int self)
+        {
+            int seed = r.ReadInt(), participants = r.ReadUShort(), ticks = r.ReadUShort(), alive = r.ReadUShort();
+            ulong broken = r.ReadULong();
+            int done = r.ReadByte();
+            if (seed == 0)
+            {
+                r.ReadInt();
+                match = null;
+                return true;
+            }
+            if (seed < 0 || done > 1 || participants >= 4096 || (participants & 1) == 0 ||
+                (participants & (1 << self)) == 0) return false;
+            if (match == null || seed != match.Seed) match = new CityMatch(seed, participants);
+            if (match.Participants != participants || !match.Apply(ticks, alive, broken, done == 1)) return false;
+            for (int i = 0; i < 4; i++) match.Kills[i] = r.ReadByte();
+            return true;
+        }
 
         public static bool ValidCode(string code)
         {
@@ -47,10 +77,11 @@ namespace Soul
 
         // Duplicated input packets repeat the same edge counters, never a second jump.
         public static void WriteControl(ref DataStreamWriter w, uint sequence, InputFrame input,
-            Motor player, byte jump, byte reset, float aspect, byte[] actions)
+            Motor player, byte jump, byte reset, float aspect, byte[] actions, int round = 0)
         {
             w.WriteByte(Control);
             w.WriteUInt(sequence);
+            w.WriteInt(round);
             w.WriteByte((byte)(input.Side + 1));
             w.WriteByte((byte)(input.Forward + 1));
             w.WriteByte((byte)((input.Dash ? 1 : 0) | (input.Crouch ? 2 : 0)));
@@ -87,6 +118,7 @@ namespace Soul
             {
                 if (r.Length != ControlBytes) return;
                 uint next = r.ReadUInt();
+                if (r.ReadInt() != (Game.Match?.Seed ?? 0)) return;
                 int side = r.ReadByte() - 1, forward = r.ReadByte() - 1;
                 byte flags = r.ReadByte(), jump = r.ReadByte(), reset = r.ReadByte();
                 float yaw = r.ReadFloat(), pitch = r.ReadFloat();
@@ -96,7 +128,7 @@ namespace Soul
                     !(Math.Abs(yaw) <= 6.29f && Math.Abs(pitch) <= 1.26f)) return;
                 sequence = next;
                 Received = now;
-                if (lastReset != reset) { Game.Reset(); held = default; }
+                if (lastReset != reset && Game.Match == null) { Game.Reset(); held = default; }
                 byte edges = held.Actions;
                 for (int i = 0; i < 7; i++)
                 {
@@ -115,6 +147,8 @@ namespace Soul
                 Game.Player.Aim(yaw, pitch);
                 Game.Aspect = aspect;
             }
+
+            public void ClearInput() => held = default;
 
             public void Tick(double now, double inputTimeout)
             {

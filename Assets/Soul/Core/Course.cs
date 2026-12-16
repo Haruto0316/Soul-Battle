@@ -87,9 +87,22 @@ namespace Soul
             return true;
         }
 
+        public CityMatch Match { get; private set; }
+        public int Seat { get; private set; }
+        Block[] Terrain { get { return Match == null ? Course.Solids : Match.Solids; } }
+        Block[] cachedTerrain;
+
+        public void SetMatch(CityMatch match, int seat)
+        {
+            Match = match;
+            Seat = seat;
+            Reset();
+        }
+
         public void SyncWalls()
         {
-            int count = Course.Solids.Length;
+            var terrain = Terrain;
+            int count = terrain.Length;
             foreach (var t in Field)
             {
                 if (t == null || t.Body.Out) continue;
@@ -99,13 +112,14 @@ namespace Soul
                     if (wall != null && wall.Active) count++;
                 }
             }
-            if (count == Course.Solids.Length) { Player.Solids = Course.Solids; return; }
-            if (Player.Solids.Length != count)
+            if (count == terrain.Length) { Player.Solids = terrain; cachedTerrain = null; return; }
+            if (Player.Solids.Length != count || cachedTerrain != terrain)
             {
                 Player.Solids = new Block[count];
-                Course.Solids.CopyTo(Player.Solids, 0);
+                terrain.CopyTo(Player.Solids, 0);
+                cachedTerrain = terrain;
             }
-            int index = Course.Solids.Length;
+            int index = terrain.Length;
             foreach (var t in Field)
             {
                 if (t == null || t.Body.Out) continue;
@@ -121,7 +135,10 @@ namespace Soul
         {
             Powers = new AbilityRun(this, Powers == null ? Loadout.Initial : Powers.Layout);
             Body = new VirtualBody(Tune, Profile);
-            Player = new Motor(Tune, Course.Solids, spawn, Body);
+            cachedTerrain = null;
+            V start = Match == null ? spawn : Match.Spawn(Seat);
+            Player = new Motor(Tune, Terrain, start, Body);
+            if (Match != null) Player.Aim(Math.Atan2(-start.X, -start.Z), .045);
             started = false;
             Stage = 0;
             Time = 0;
@@ -168,6 +185,7 @@ namespace Soul
                     input.RightClicks = 0;
                     command = input;
                 }
+                if (Match != null) continue;
                 if (Player.Position.Y < -5) { Reset(); return; }
                 if (!started && (Player.Speed > 0 || !Player.Grounded)) started = true;
                 if (started && !Complete) Time += Motor.Step;

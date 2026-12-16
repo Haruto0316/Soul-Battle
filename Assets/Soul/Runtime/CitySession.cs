@@ -1,0 +1,69 @@
+using System;
+
+namespace Soul
+{
+    public sealed partial class RoomSession
+    {
+        CityMatch match;
+        public CityMatch Match => match;
+        public bool Solo { get; private set; }
+
+        public void PracticeCity()
+        {
+            if (Active || local.Profile.Code == 0) return;
+            Active = Ready = Host = Solo = true;
+            Relay = false;
+            Count = 4;
+            Self = 0;
+            players[0] = local;
+            for (int i = 1; i < Count; i++)
+                players[i] = new Trial(local.Tune, new Controls(), code: 2);
+            for (int i = 0; i < Count; i++) players[i].JoinField(players);
+            StartMatch();
+        }
+
+        public void StartMatch()
+        {
+            if (!Ready || !Host || Count < 2 || match != null) return;
+            int participants = 0;
+            for (int i = 0; i < players.Length; i++)
+                if (players[i] != null) participants |= 1 << i;
+            match = new CityMatch(UnityEngine.Random.Range(1, int.MaxValue), participants);
+            accumulator = 0;
+            for (int i = 0; i < players.Length; i++) players[i]?.SetMatch(match, i);
+            foreach (var seat in peers.Values) seat.ClearInput();
+        }
+
+        public void ReturnToCourse()
+        {
+            if (match == null || !Host || !match.Finished) return;
+            if (Solo) { Stop(); local.Pause(false); return; }
+            match = null;
+            accumulator = 0;
+            local.Pause(false);
+        }
+
+        void StepMatch(double dt, double now)
+        {
+            if (match.Finished) return;
+            accumulator += Math.Min(dt, 1);
+            while (accumulator + 1e-10 >= Motor.Step && !match.Finished)
+            {
+                accumulator -= Motor.Step;
+                if (local.Paused) local.Advance(Motor.Step, new InputFrame { Cancel = true });
+                else local.Advance(Motor.Step);
+                if (Solo)
+                {
+                    for (int i = 1; i < Count; i++) match.PracticeStep(players[i]);
+                }
+                else foreach (var seat in peers.Values) seat.Tick(now, tuning.inputTimeoutSeconds);
+                match.Tick(players);
+                if (!match.Finished) continue;
+                // The score and survivor mask remain frozen while the lobby bodies are restored.
+                foreach (var seat in peers.Values) seat.ClearInput();
+                for (int i = 0; i < players.Length; i++) players[i]?.SetMatch(null, i);
+                local.Pause(true);
+            }
+        }
+    }
+}

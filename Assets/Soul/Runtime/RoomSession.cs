@@ -16,7 +16,7 @@ using EventType = Unity.Networking.Transport.NetworkEvent.Type;
 namespace Soul
 {
     // One driver per room. A host simulates each participant using its own copy of the tuning.
-    public sealed class RoomSession : IDisposable
+    public sealed partial class RoomSession : IDisposable
     {
         [Serializable]
         sealed class NetworkTuning
@@ -183,7 +183,9 @@ namespace Soul
             profiles.Clear();
             pending.Clear();
             Array.Clear(players, 0, Capacity);
-            if (Ready) { local.JoinField(null); local.Reset(); local.Pause(true); }
+            match = null;
+            Solo = false;
+            if (Ready) { local.JoinField(null); local.SetMatch(null, 0); local.Pause(true); }
             Active = Ready = false;
             Code = "";
             Count = 0;
@@ -194,6 +196,7 @@ namespace Soul
 
         public void Restart()
         {
+            if (match != null) return;
             if (Ready && !Host) resets++;
             local.Reset();
         }
@@ -201,6 +204,11 @@ namespace Soul
         public void Update(double dt)
         {
             if (!Active) return;
+            if (Solo)
+            {
+                if (!local.Paused) StepMatch(dt, 0);
+                return;
+            }
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             Pump(dt);
             if (!Ready) return;
@@ -264,13 +272,17 @@ namespace Soul
             if (!Ready) return;
             if (Host)
             {
-                if (local.Paused) local.Advance(dt, new InputFrame { Cancel = true });
-                else local.Advance(dt);
-                accumulator += Math.Min(dt, .1);
-                while (accumulator >= Motor.Step)
+                if (match != null) StepMatch(dt, now);
+                else
                 {
-                    foreach (var peer in peers.Values) peer.Tick(now, tuning.inputTimeoutSeconds);
-                    accumulator -= Motor.Step;
+                    if (local.Paused) local.Advance(dt, new InputFrame { Cancel = true });
+                    else local.Advance(dt);
+                    accumulator += Math.Min(dt, .1);
+                    while (accumulator >= Motor.Step)
+                    {
+                        foreach (var peer in peers.Values) peer.Tick(now, tuning.inputTimeoutSeconds);
+                        accumulator -= Motor.Step;
+                    }
                 }
                 if (now >= sendAt)
                 {
@@ -288,7 +300,7 @@ namespace Soul
                     else if ((input.Actions & (1 << i)) != 0) actions[i]++;
                 if (now >= sendAt && driver.BeginSend(server, out var writer) == 0)
                 {
-                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect, actions);
+                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect, actions, match?.Seed ?? 0);
                     Send(ref writer);
                 }
             }
@@ -307,11 +319,11 @@ namespace Soul
             byte kind = data.ReadByte();
             if (peers.TryGetValue(c, out var existing))
             {
-                if (kind == Control) existing.Receive(ref data, now);
+                if (kind == Control && match?.Finished != true) existing.Receive(ref data, now);
                 return;
             }
             if (!pending.ContainsKey(c) || kind != Hello) return;
-            if (!Ready || Count >= Capacity || !Accept(ref data, Code, out ulong id, out byte profile, out int layout) ||
+            if (!Ready || match != null || Count >= Capacity || !Accept(ref data, Code, out ulong id, out byte profile, out int layout) ||
                 (profiles.TryGetValue(id, out byte locked) && locked != profile))
             {
                 if (driver.BeginSend(reliable, c, out var decline) == 0)
@@ -340,6 +352,7 @@ namespace Soul
             writer.WriteUInt(sequence);
             writer.WriteByte(id);
             writer.WriteByte((byte)Count);
+            WriteMatch(ref writer, match);
             for (int i = 0; i < Capacity; i++)
                 if (players[i] != null) WritePose(ref writer, i, players[i]);
             Send(ref writer);
@@ -349,13 +362,15 @@ namespace Soul
         {
             if (data.Length == 0) return;
             byte kind = data.ReadByte();
-            if (kind == Refused) { Stop("コードが違うか、ルームが満員です"); return; }
-            if (kind != Roster || data.Length < 7) return;
+            if (kind == Refused) { Stop("コード相違、満員、試合中のいずれかです"); return; }
+            if (kind != Roster || data.Length < HeaderBytes) return;
             uint next = data.ReadUInt();
             int self = data.ReadByte(), count = data.ReadByte();
             if (next <= received || count < 2 || count > Capacity || self == 0 || self >= Capacity ||
-                (Ready && self != Self) || data.Length != 7 + count * PoseBytes) return;
+                (Ready && self != Self) || data.Length != HeaderBytes + count * PoseBytes) return;
             if (!Ready) { Self = self; Enter(); }
+            if (!ReadMatch(ref data, ref match, self)) { Stop("試合情報が不正です"); return; }
+            var live = match?.Finished == true ? null : match;
             int seen = 0;
             for (int i = 0; i < count; i++)
             {
@@ -376,6 +391,8 @@ namespace Soul
                     players[slot].Equip(layout);
                     players[slot].JoinField(players);
                 }
+                if (live != null && live.Team(slot) < 0) { Stop("参加情報が不正です"); return; }
+                if (players[slot].Match != live) players[slot].SetMatch(live, slot);
                 if (!ReadPose(ref data, players[slot], slot == Self)) { Stop("同期データが不正です"); return; }
             }
             if ((seen & 1) == 0 || (seen & (1 << Self)) == 0) { Stop("参加情報を確認できません"); return; }

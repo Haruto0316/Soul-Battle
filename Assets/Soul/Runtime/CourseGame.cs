@@ -18,6 +18,9 @@ namespace Soul
         readonly Runner[] guests = new Runner[RoomWire.Capacity];
         bool wasReady, background;
         Parts parts;
+        DistrictView district;
+        CityMatch lastMatch;
+        bool showingResults;
         Runner runner;
         Material sky;
         ScopeLens lens;
@@ -114,6 +117,17 @@ namespace Soul
             Game.Powers.Hands[1].Selected = 1;
             hud.OpenEquipment();
             DrawPreview(System.IO.Path.Combine(path, "ability-magazine.png"));
+            Room.PracticeCity();
+            yield return new WaitForSecondsRealtime(.3f);
+            Game.Player.ApplyPose(new V(0,0,-14), default, 0, true, false, false);
+            Game.Player.Aim(0, .045);
+            RefreshView();
+            energy.Draw(Game, clock);
+            DrawPreview(System.IO.Path.Combine(path, "city.png"));
+            for (int i = 1; i < 4; i += 2)
+                Room.Match.Contact(Game, Room.Player(i), 1000, Module.Drive);
+            yield return new WaitForSecondsRealtime(.2f);
+            DrawPreview(System.IO.Path.Combine(path, "city-result.png"));
             Application.Quit();
         }
 #endif
@@ -148,6 +162,9 @@ namespace Soul
 
         void RefreshView()
         {
+            if (Game.Match != null && district == null) district = new DistrictView(parts, transform);
+            district?.Show(Game.Match);
+            runner.TeamAccent(CourseHud.Accent(Game));
             Motor m = Game.Player;
             Game.Aspect = Mathf.Clamp(View.aspect, .1f, 10);
             lens.enabled = Game.InScope;
@@ -172,6 +189,7 @@ namespace Soul
                     continue;
                 }
                 guests[id] ??= new Runner(parts, transform);
+                guests[id].TeamAccent(CourseHud.Accent(guest));
                 guests[id].Pose(guest.Player, clock, View.transform.position);
             }
         }
@@ -215,6 +233,11 @@ namespace Soul
             {
                 byte profile = hud.Answer(key);
                 if (profile != 0) BeginCourse(profile);
+                return;
+            }
+            if (Room.Match?.Finished == true)
+            {
+                if (key == "Mouse1") hud.ResultInput();
                 return;
             }
             if (hud.Equipping)
@@ -308,6 +331,16 @@ namespace Soul
                 Application.runInBackground = background || Room.Active;
             if (Room.Active) Room.Update(Time.unscaledDeltaTime);
             else if (!Game.Paused) Game.Advance(Time.deltaTime);
+            bool results = Room.Match?.Finished == true;
+            if (lastMatch != Room.Match || showingResults != results)
+            {
+                lastMatch = Room.Match;
+                showingResults = results;
+                hud.MatchChanged();
+                if (results || Room.Ready) Game.Pause(results);
+                Capture();
+                RefreshView();
+            }
             if (Room.Ready != wasReady)
             {
                 wasReady = Room.Ready;

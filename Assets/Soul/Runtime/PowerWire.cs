@@ -58,7 +58,7 @@ namespace Soul
                 h.Wide = (mode & 32) != 0;
                 h.Distance = r.ReadUShort() / 100.0;
                 double x = r.ReadShort() / 100.0, z = r.ReadShort() / 100.0;
-                if (Math.Abs(x) > 15 || z < -8 || z > 46 || h.Distance > 91) return false;
+                if (Math.Abs(x) > 28 || z < -28 || z > 46 || h.Distance > 91) return false;
                 h.Barrier = AbilityRun.Wall(new V(x, 1.2, z), (mode & 64) != 0);
             }
             a.Score = r.ReadUShort();
@@ -66,7 +66,7 @@ namespace Soul
             a.Hits = feedback >> 4;
             a.Notice = (byte)(feedback & 15);
             a.NoticeTime = a.Notice == 0 ? 0 : 1;
-            return a.Hits <= 2 && a.Notice <= 10;
+            return a.Hits <= 2 && a.Notice <= 13;
         }
     }
 }

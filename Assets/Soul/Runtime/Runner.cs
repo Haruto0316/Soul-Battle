@@ -10,6 +10,7 @@ namespace Soul
         readonly Transform[] arms = new Transform[2], thighs = new Transform[2], shins = new Transform[2];
         readonly Transform[] boots = new Transform[2];
         const int Suit = 0x152340, Armor = 0xdce6ea, Trim = 0x45628b;
+        int accent = Orange;
 
         public Runner(Parts p, Transform parent)
         {
@@ -81,6 +82,25 @@ namespace Soul
         }
 
         public void Hide() => root.gameObject.SetActive(false);
+
+        // Each runner owns its meshes. Recolour just the scarf and suit accents on team changes.
+        public void TeamAccent(int color)
+        {
+            if (color == accent) return;
+            foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = filter.sharedMesh;
+                var colors = mesh.colors32;
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    var c = colors[i];
+                    if ((c.r << 16 | c.g << 8 | c.b) == accent)
+                        colors[i] = new Color32((byte)(color >> 16), (byte)(color >> 8), (byte)color, c.a);
+                }
+                mesh.colors32 = colors;
+            }
+            accent = color;
+        }
 
         public void Pose(Motor m, float time, Vector3 camera)
         {
