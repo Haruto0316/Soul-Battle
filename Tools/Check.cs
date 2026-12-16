@@ -219,8 +219,8 @@ static class Checks
         Check(t.Powers.Score == 42, "release has no extra effect");
         t.Reset();
         Tap(t, "E", "D2");
-        Hold(t, "Mouse2", 260);
-        Check(t.Powers.Slots[4].Amount == 0 && t.Powers.Score == 60, "continuous ability stops at empty");
+        Hold(t, "Mouse2", 410);
+        Check(t.Powers.Slots[4].Amount == 0 && t.Powers.Score == 100, "continuous ability stops at empty");
         Tap(t, "R");
         Tap(t, "Mouse2");
         Check(t.Powers.Slots[4].Reloading && t.Powers.Slots[4].Amount == 0, "cannot activate during reload");
@@ -228,7 +228,7 @@ static class Checks
         Tap(t, "Mouse1");
         Check(t.Powers.Slots[5].Amount == 2 && t.Powers.Slots[4].Reloading, "independent long-range capacity");
         WaitFor(t, 1.7);
-        Check(t.Powers.Slots[4].Amount == 12 && t.Powers.Slots[5].Amount == 2, "reload follows its own slot");
+        Check(t.Powers.Slots[4].Amount == 20 && t.Powers.Slots[5].Amount == 2, "reload follows its own slot");
         t.Equip(Loadout.Replace(pack, 2, Ability.Wall));
         Tap(t, "D3", "Mouse1");
         Hold(t, "W", 120);
@@ -325,6 +325,66 @@ static class Checks
         Check(t.Body.Remaining == 11 && t.Powers.Score == 36, "maximum output requires full cost");
     }
 
+    static void EquipmentOptions()
+    {
+        int pack = Loadout.Initial;
+        Check(Loadout.Valid(pack) && Loadout.Option(pack, 1) == 0 && Loadout.Option(pack, 4) == 0,
+            "old loadouts start at first option");
+        Check(!Loadout.Valid(pack | (5 << 18)) && !Loadout.Valid(pack | (6 << 23)) &&
+            !Loadout.Valid(pack | (1 << 28)) && Loadout.Configure(pack, 4, 4) == pack &&
+            Loadout.Configure(pack, 1, -1) == pack, "invalid equipment settings rejected");
+        var t = Game();
+        for (int i = 0; i < 4; i++)
+        {
+            int capacity = 20 * (i + 1);
+            t.Equip(Loadout.Configure(pack, 4, i));
+            Tap(t, "E", "D2");
+            var slot = t.Powers.Selected(1);
+            Check(slot.Amount == capacity, "starting capacity " + capacity);
+            Hold(t, "Mouse2", 42);
+            int left = slot.Amount;
+            Tap(t, "R");
+            WaitFor(t, .8);
+            Check(slot.Reloading && slot.Amount == left && left < capacity, "partial reload " + capacity);
+            WaitFor(t, .9);
+            Check(!slot.Reloading && slot.Amount == capacity, "reload limit " + capacity);
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            int reach = i + 3;
+            foreach (double delta in new[] { -.1, .1 })
+            {
+                var spawn = new V(0, 0, AbilityRun.Beacons[0].Z - reach - delta);
+                var blade = new Trial(tune, new Controls(), spawn);
+                blade.Equip(Loadout.Configure(pack, 1, i));
+                blade.Player.Aim(0, 0);
+                Tap(blade, "D2", "Mouse1");
+                Check(blade.Powers.Score == (delta < 0 ? 18 : 0) && blade.Body.Remaining == 1000 - reach,
+                    "blade cost and reach " + reach + " at offset " + delta);
+            }
+        }
+        int both = Loadout.Replace(Loadout.Replace(pack, 0, Ability.MachineGun), 3, Ability.Blade);
+        both = Loadout.Configure(Loadout.Configure(both, 1, 1), 3, 4);
+        both = Loadout.Configure(Loadout.Configure(both, 0, 3), 4, 2);
+        t.Equip(both);
+        t.Reset();
+        var slots = t.Powers.Slots;
+        Check(slots[0].Amount == 80 && slots[4].Amount == 60 && slots[1].Def.Range == 4 && slots[3].Def.Range == 7,
+            "both hands preserve independent settings on reset");
+        t.Body.Spend(t.Body.Remaining - 6);
+        Tap(t, "Mouse2");
+        Check(t.Body.Remaining == 6 && t.Powers.Hands[1].Serial == 0, "long blade requires full cost");
+        t.Equip(pack);
+        t.Player.Aim(-.11, .17);
+        Tap(t, "D3", "Mouse1");
+        Check(t.Powers.Score == 34, "shoulder view origin");
+        WaitFor(t, 1.1);
+        t.Keyboard.Press("Mouse2", t.Bindings);
+        Tap(t, "Mouse1");
+        Check(t.InScope && (t.ViewOrigin - t.Player.Eye).Length == 0 && t.Powers.Score == 34,
+            "scope hit test starts at eye without shoulder offset");
+    }
+
     static void Main(string[] args)
     {
         tune = new Tuning(File.ReadAllText(args[0]), File.ReadAllText(args[1]));
@@ -334,6 +394,7 @@ static class Checks
         SoulChecks();
         Powers();
         PairedAbilities();
+        EquipmentOptions();
         Console.WriteLine("{0} checks passed", passed);
     }
 }

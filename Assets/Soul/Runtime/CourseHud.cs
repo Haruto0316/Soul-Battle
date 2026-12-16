@@ -160,7 +160,30 @@ namespace Soul
             else if (Inspecting) BodyPanel();
             else if (trial.Paused && rooms) RoomPanel();
             else if (trial.Paused) Menu();
+            else if (trial.InScope) { SoulOverlay(); ScopeStatus(); }
             else { Status(); RoomOverlay(); SoulOverlay(); AbilityOverlay(); }
+        }
+
+        void ScopeStatus()
+        {
+            var run = trial.Powers;
+            var slot = run.Selected(0);
+            var controls = trial.Bindings;
+            RectFill(1022, 518, 226, 88, Ink, .93f);
+            Text(1038, 521, 194, 32, slot.Def.Name, 16, Mint);
+            Text(1038, 552, 112, 42, $"{slot.Amount} / {slot.Def.Capacity}", 22);
+            for (int i = 0; i < 3; i++)
+                RectFill(1158 + i*24, 565, 17, 14, i*slot.Def.Capacity < slot.Amount*3 ? Mint : 0x40536a);
+            string status = slot.Wait > 0 ? SlotStatus(run.Hands[0].Selected, true)
+                : $"{controls.Label(Command.Reload)}   リロード";
+            Text(1022, 613, 226, 29, status, 15, Paper, TextAnchor.MiddleRight);
+            Text(1022, 644, 226, 29, controls.ToggleZoom ? $"{controls.Label(Command.UseRight)}で解除" :
+                $"{controls.Label(Command.UseRight)}を離して解除", 15, Muted, TextAnchor.MiddleRight);
+            if (run.NoticeTime > 0)
+            {
+                RectFill(451, 573, 378, 32, Ink, .88f);
+                Text(451, 573, 378, 32, Notices[run.Notice], 15, Paper, TextAnchor.MiddleCenter);
+            }
         }
 
         void Status()

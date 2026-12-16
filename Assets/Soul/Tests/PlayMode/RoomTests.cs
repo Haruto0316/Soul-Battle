@@ -48,6 +48,39 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator GuestEquipmentOptionsDriveHostSimulation()
+        {
+            var first = Create();
+            var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(3);
+            second.Equip(Loadout.Configure(Loadout.Configure(Loadout.Initial, 1, 4), 4, 3));
+            using var host = new RoomSession(first, 17986);
+            using var guest = new RoomSession(second, 17986);
+            host.Open(true, false);
+            guest.Open(false, false, host.Code);
+            yield return Pump(host, guest, () => guest.Ready);
+            Assert.AreEqual(80, host.Player(1).Powers.Slots[4].Amount);
+            Assert.AreEqual(7, host.Player(1).Powers.Slots[1].Def.Range);
+            foreach (string key in new[] { "D2", "Mouse1" })
+            {
+                second.Keyboard.Press(key, second.Bindings);
+                second.Keyboard.Release(key);
+            }
+            yield return Pump(host, guest, () => second.Powers.Hands[0].Serial == 1);
+            Assert.AreEqual(993, second.Body.Remaining);
+            foreach (string key in new[] { "E", "D2", "Mouse2" })
+            {
+                second.Keyboard.Press(key, second.Bindings);
+                second.Keyboard.Release(key);
+            }
+            yield return Pump(host, guest, () => second.Powers.Slots[4].Amount == 79);
+            second.Keyboard.Press("R", second.Bindings);
+            yield return Pump(host, guest, () => second.Powers.Slots[4].Amount == 80);
+            Assert.AreEqual(80, host.Player(1).Powers.Slots[4].Amount);
+        }
+
+        [UnityTest]
         public IEnumerator SyncRapidOrbAdjustmentsAndToggleZoom()
         {
             var first = Create();

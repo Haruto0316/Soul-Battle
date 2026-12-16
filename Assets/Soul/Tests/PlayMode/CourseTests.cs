@@ -161,6 +161,9 @@ namespace Soul.Tests
                 InputSystem.QueueStateEvent(mouse, new PointerState { buttons = 2 });
                 yield return new WaitForSecondsRealtime(.08f);
                 Assert.That(course.View.fieldOfView, Is.EqualTo(game.Body.ViewAngle / game.Tune.ScopeZoom).Within(.01));
+                Assert.IsTrue(Resources.Load<Shader>("ScopeLens").isSupported);
+                Assert.That(Vector3.Distance(course.View.transform.position, Parts.Point(game.Player.Eye)), Is.LessThan(.001f));
+                Assert.IsFalse(course.transform.Find("Runner").gameObject.activeSelf);
                 Assert.AreEqual(game.Profile.Maximum, game.Body.Remaining);
                 InputSystem.QueueStateEvent(mouse, new PointerState { buttons = 3 });
                 yield return new WaitForSecondsRealtime(.08f);
@@ -168,6 +171,8 @@ namespace Soul.Tests
                 InputSystem.QueueStateEvent(mouse, new PointerState());
                 yield return new WaitForSecondsRealtime(.08f);
                 Assert.That(course.View.fieldOfView, Is.EqualTo(game.Body.ViewAngle).Within(.01));
+                Assert.IsTrue(course.transform.Find("Runner").gameObject.activeSelf);
+                Assert.That(Vector3.Distance(course.View.transform.position, Parts.Point(game.Player.Eye)), Is.GreaterThan(1f));
             }
             finally
             {
@@ -254,6 +259,23 @@ namespace Soul.Tests
         }
 
         [Test]
+        public void ScopeAwarenessExcludesSubjectsOutsideTheLens()
+        {
+            var observer = course.Game;
+            observer.Equip(Loadout.Initial);
+            observer.Aspect = 16.0 / 9;
+            observer.Player.Aim(0, 0);
+            observer.Advance(Motor.Step, new InputFrame { Actions = 4, Held = 2 });
+            Assert.IsTrue(observer.InScope);
+            var centre = new Trial(observer.Tune, new Controls(), new V(0, 0, 5), 3);
+            var edge = new Trial(observer.Tune, new Controls(), new V(1.5, 0, 5), 3);
+            Assert.IsTrue(CourseHud.Visible(observer, centre));
+            Assert.IsFalse(CourseHud.Visible(observer, edge));
+            observer.Advance(Motor.Step, new InputFrame());
+            Assert.IsTrue(CourseHud.Visible(observer, edge));
+        }
+
+        [Test]
         public void AwarenessChecksDirectionAndCover()
         {
             var observer = course.Game;
@@ -265,6 +287,41 @@ namespace Soul.Tests
             var behindWall = new Trial(observer.Tune, new Controls(), new V(9, 0, 36), 3);
             observer.Player.Aim(.32, 0);
             Assert.IsFalse(CourseHud.Visible(observer, behindWall));
+        }
+
+        [UnityTest]
+        public IEnumerator EquipmentOptionsSurviveApplyAndReload()
+        {
+            const string key = CourseHud.EquipmentKey;
+            bool hadLayout = PlayerPrefs.HasKey(key);
+            int prior = PlayerPrefs.GetInt(key);
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            Mouse mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                course.Game.Equip(Loadout.Initial);
+                yield return Tap(keyboard, Key.Escape);
+                yield return Click(mouse, 475, 83);
+                yield return Click(mouse, 250, 345);
+                yield return Click(mouse, 1050, 533);
+                yield return Click(mouse, 425, 345);
+                yield return Click(mouse, 902, 533);
+                yield return Click(mouse, 839, 607);
+                Assert.AreEqual(7, course.Game.Powers.Slots[1].Def.Cost);
+                Assert.AreEqual(60, course.Game.Powers.Slots[4].Amount);
+                yield return SceneManager.LoadSceneAsync("Course");
+                course = Object.FindFirstObjectByType<CourseGame>();
+                Assert.AreEqual(7, course.Game.Powers.Slots[1].Def.Range);
+                Assert.AreEqual(60, course.Game.Powers.Slots[4].Amount);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                if (hadLayout) PlayerPrefs.SetInt(key, prior);
+                else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
         }
 
         [UnityTest]
@@ -299,7 +356,7 @@ namespace Soul.Tests
                 yield return null;
                 yield return null;
                 Assert.IsTrue(game.Powers.Hands[0].Wide);
-                Assert.Less(game.Powers.Selected(1).Amount, 12);
+                Assert.Less(game.Powers.Selected(1).Amount, 20);
                 Assert.Greater(game.Powers.Score, 16);
                 Assert.IsTrue(Resources.Load<Shader>("Energy").isSupported);
                 Assert.Greater(course.transform.Find("Soul energy").GetComponent<MeshFilter>().sharedMesh.vertexCount, 200);

@@ -47,7 +47,10 @@ namespace Soul
         public int Stage { get; private set; }
         public double Time { get; private set; }
         public bool Paused { get; private set; }
-        public double ViewAngle { get { return Powers.Zoomed && !Paused && !Body.Out ? Body.ViewAngle / Tune.ScopeZoom : Body.ViewAngle; } }
+        public const double LensRadius = .43; // Fraction of the viewport's shorter side.
+        public bool InScope { get { return Powers.Zoomed && !Paused && !Body.Out; } }
+        public V ViewOrigin { get { return InScope ? Player.Eye : Player.CameraPosition(); } }
+        public double ViewAngle { get { return InScope ? Body.ViewAngle / Tune.ScopeZoom : Body.ViewAngle; } }
         public bool Complete { get { return Stage == 3; } }
         double accumulator;
         bool started;

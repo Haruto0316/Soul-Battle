@@ -20,6 +20,7 @@ namespace Soul
         Parts parts;
         Runner runner;
         Material sky;
+        ScopeLens lens;
         CourseHud hud;
         EnergyView energy;
         float clock;
@@ -93,16 +94,26 @@ namespace Soul
             }
             yield return new WaitForSecondsRealtime(.65f);
             DrawPreview(System.IO.Path.Combine(path, "ability-course.png"));
-            Game.Equip(Loadout.Replace(Loadout.Initial, 2, Ability.Sniper));
+            int layout = Loadout.Configure(Loadout.Configure(Loadout.Initial, 1, 2), 4, 2);
+            Game.Equip(layout);
+            V target = AbilityRun.Beacons[1] - Game.Player.Eye;
+            Game.Player.Aim(System.Math.Atan2(target.X, target.Z), -System.Math.Asin(target.Y / target.Length));
             Game.Keyboard.Press("D3", Game.Bindings);
             Game.Keyboard.Press("Mouse2", Game.Bindings);
             yield return new WaitForSecondsRealtime(.25f);
             DrawPreview(System.IO.Path.Combine(path, "ability-zoom.png"));
+            Game.Keyboard.Release("Mouse2");
+            Game.Keyboard.Press("D2", Game.Bindings);
+            yield return new WaitForSecondsRealtime(.15f);
             Game.Pause(true);
             RefreshView();
             hud.OpenEquipment();
             yield return null;
             DrawPreview(System.IO.Path.Combine(path, "ability-menu.png"));
+            Game.Powers.Focus = 1;
+            Game.Powers.Hands[1].Selected = 1;
+            hud.OpenEquipment();
+            DrawPreview(System.IO.Path.Combine(path, "ability-magazine.png"));
             Application.Quit();
         }
 #endif
@@ -112,6 +123,7 @@ namespace Soul
             View = new GameObject("Shoulder camera").AddComponent<Camera>();
             View.transform.SetParent(transform, false);
             View.tag = "MainCamera";
+            lens = View.gameObject.AddComponent<ScopeLens>();
             View.fieldOfView = (float)Game.Tune.FieldOfView;
             View.nearClipPlane = .04f;
             View.farClipPlane = 350;
@@ -138,6 +150,7 @@ namespace Soul
         {
             Motor m = Game.Player;
             Game.Aspect = Mathf.Clamp(View.aspect, .1f, 10);
+            lens.enabled = Game.InScope;
             View.fieldOfView = (float)Game.ViewAngle;
             if (Game.Profile.Code == 0)
             {
@@ -146,9 +159,9 @@ namespace Soul
                 runner.Pose(m, clock, View.transform.position);
                 return;
             }
-            View.transform.SetPositionAndRotation(Parts.Point(m.CameraPosition()),
+            View.transform.SetPositionAndRotation(Parts.Point(Game.ViewOrigin),
                 Quaternion.LookRotation(Parts.Point(m.Sight)));
-            if (Game.Body.Out) runner.Hide();
+            if (Game.Body.Out || Game.InScope) runner.Hide();
             else runner.Pose(m, clock, View.transform.position);
             for (int id = 0; id < guests.Length; id++)
             {
@@ -286,7 +299,8 @@ namespace Soul
                 if (!Game.Paused && !Game.Body.Out && !ignoreDelta)
                 {
                     Vector2 delta = mouse.delta.ReadValue();
-                    Game.Player.Look(delta.x, -delta.y, Game.Bindings.Sensitivity);
+                    double ratio = Game.InScope ? 1 / Game.Tune.ScopeZoom : 1;
+                    Game.Player.Look(delta.x * ratio, -delta.y * ratio, Game.Bindings.Sensitivity);
                 }
                 ignoreDelta = false;
             }

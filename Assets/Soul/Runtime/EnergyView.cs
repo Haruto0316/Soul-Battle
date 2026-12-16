@@ -174,7 +174,7 @@ namespace Soul
                 flash.Serial = h.Serial;
                 flash.Start = time;
                 flash.Origin = origin;
-                flash.End = Point(m.CameraPosition()) + look*(float)h.Distance;
+                flash.End = Point(t.ViewOrigin) + look*(float)h.Distance;
                 flash.Axis = right;
                 if (sound != null) sound.PlayOneShot(tones[(int)h.Last], own ? .14f : .03f);
             }

@@ -10,7 +10,7 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5505;
+        public const uint Protocol = 0x534f5506;
         public const int PoseBytes = 92, ControlBytes = 30;
 
         public static bool ValidCode(string code)

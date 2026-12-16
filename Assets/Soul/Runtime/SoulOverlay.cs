@@ -9,7 +9,7 @@ namespace Soul
         {
             if (observer.Body.Out || subject.Body.Out) return false;
             Motor m = observer.Player;
-            V eye = m.CameraPosition(), right = V.Right.Turn(m.Yaw), forward = m.Sight;
+            V eye = observer.ViewOrigin, right = V.Right.Turn(m.Yaw), forward = m.Sight;
             V up = forward.Cross(right);
             double slope = Math.Tan(observer.ViewAngle * Motor.Radians * .5);
             // Sample three points on the virtual body in the other camera's frustum.
@@ -19,6 +19,11 @@ namespace Soul
                 double depth = ray.Dot(forward);
                 if (depth < .04 || Math.Abs(ray.Dot(up)) > depth * slope ||
                     Math.Abs(ray.Dot(right)) > depth * slope * observer.Aspect) continue;
+                if (observer.InScope)
+                {
+                    double radius = 2 * Trial.LensRadius * Math.Min(1, observer.Aspect) * depth * slope;
+                    if (ray.Dot(right)*ray.Dot(right) + ray.Dot(up)*ray.Dot(up) > radius*radius) continue;
+                }
                 bool clear = true;
                 foreach (Block block in observer.Player.Solids)
                     if (block.CameraFraction(eye, ray) < 1) { clear = false; break; }

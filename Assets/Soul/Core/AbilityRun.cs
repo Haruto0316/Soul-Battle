@@ -29,7 +29,7 @@ namespace Soul
             owner = game;
             for (int i = 0; i < Slots.Length; i++)
             {
-                var def = game.Tune.Abilities[Loadout.At(layout, i)];
+                var def = game.Tune.Abilities.Equipped(layout, i);
                 // Matching scope slots share a single magazine and timer.
                 Slots[i] = i >= 3 && def.RequiresScope && Slots[i-3].Def == def ? Slots[i-3] : new AbilitySlot(def);
             }
@@ -179,7 +179,7 @@ namespace Soul
         void Pulse(HandState hand, AbilityDef def)
         {
             var m = owner.Player;
-            V origin = m.CameraPosition(), forward = m.Sight;
+            V origin = owner.ViewOrigin, forward = m.Sight;
             bool wide = def.Id == Ability.Scorpion && hand.Wide;
             double width = wide ? 1.45 : def.Id == Ability.Blade ? 1.1 : .28 * hand.Power;
             double near = (m.Eye - origin).Dot(forward);
