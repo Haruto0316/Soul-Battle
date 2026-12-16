@@ -398,8 +398,61 @@ static class Checks
         return players;
     }
 
+    static bool WalkTo(Trial player, bool alongX, double target)
+    {
+        var m = player.Player;
+        for (int i = 0; i < 350; i++)
+        {
+            double left = target - (alongX ? m.Position.X : m.Position.Z);
+            if (Math.Abs(left) < .035) return m.Grounded;
+            m.Aim(alongX ? Math.Sign(left)*Math.PI/2 : left > 0 ? 0 : Math.PI, 0);
+            player.Advance(Motor.Step, new InputFrame { Forward = 1 });
+        }
+        return false;
+    }
+
+    static bool Stairs(Trial player, Building b)
+    {
+        var m = player.Player;
+        m.ApplyPose(new V(b.X,0,b.Z-10), default(V), 0, true, false, false);
+        if (!WalkTo(player,false,b.Z-4.6)) return false;
+        for (int f = 0; f < b.Floors; f++)
+        {
+            double landing = b.Z+4.6*b.Direction(f);
+            if (!WalkTo(player,true,b.StairX(f)) || !WalkTo(player,false,landing) ||
+                !Close(m.Position.Y, (f+1)*District.Storey)) return false;
+            // Detour from every landing onto its floor, including the open rooftop.
+            if (!player.Match.Removed(b.FirstPanel+5*f+2) &&
+                (!WalkTo(player,true,b.X) || !WalkTo(player,false,b.Z) || !WalkTo(player,false,landing))) return false;
+        }
+        if (!WalkTo(player,true,b.X)) return false;
+        for (int f = b.Floors-1; f >= 0; f--)
+            if (!WalkTo(player,true,b.StairX(f)) || !WalkTo(player,false,b.Z-4.6*b.Direction(f)) ||
+                !Close(m.Position.Y, f*District.Storey)) return false;
+        return WalkTo(player,true,b.X) && WalkTo(player,false,b.Z-10);
+    }
+
     static void CityRules()
     {
+        var walker = CityPlayers(2)[0];
+        Check(District.Edge == 69 && District.Buildings.Length == 32 && District.Starts.Length == 36 &&
+            District.Parks.Length == 4, "expanded district, parks and street spawns");
+        Check(Array.TrueForAll(District.Buildings, b => Stairs(walker,b)), "walk street to roof and back in every building");
+        var runner = walker.Player;
+        runner.ApplyPose(new V(-55,7,-60), default(V), 0, true, false, false);
+        runner.Aim(Math.PI,0);
+        for (int i = 0; i < 220; i++)
+            walker.Advance(Motor.Step,new InputFrame { Forward = 1, Dash = true, Jump = i == 0 });
+        Check(runner.Grounded && runner.Position.Z < -68 && runner.Position.Z > -District.Edge &&
+            Close(runner.Position.Y,0), "jump off roof and land inside the outer fence");
+        for (int i = 0; i < District.Panels.Length; i++) walker.Match.Break(i);
+        Check(Array.TrueForAll(District.Buildings, b => Stairs(walker,b)), "all roof routes survive complete panel removal");
+        var replica = new CityMatch(8,3);
+        var mask = (ulong[])walker.Match.Broken.Clone();
+        Check(District.Panels.Length == 470 && replica.Apply(3,3,mask,false) &&
+            replica.Solids.Length == District.Streets.Length, "synchronize all eight damage words");
+        mask[mask.Length-1] |= 1UL << 63;
+        Check(!replica.Apply(2,3,mask,false) && replica.Remaining == 3, "reject unused panel bits");
         bool safe = true, varied = false;
         for (int seed = 1; seed <= 100; seed++)
         {
@@ -443,23 +496,23 @@ static class Checks
         Check(round.Finished && round.Alive == 0 && round.Score(0) == 0 && round.Score(1) == 0, "zero teams left");
         p = CityPlayers(2);
         round = p[0].Match;
-        p[0].Player.ApplyPose(new V(-15,0,-21), default(V), 0, true, false, false);
+        p[0].Player.ApplyPose(new V(-59,0,-64.5), default(V), 0, true, false, false);
         p[0].Player.Aim(0,0);
-        p[1].Player.ApplyPose(new V(-14.38,0,-13), default(V), 0, true, false, false);
+        p[1].Player.ApplyPose(new V(-58.38,0,-60), default(V), 0, true, false, false);
         Tap(p[0],"Mouse2");
         Check(round.Removed(1) && p[1].Body.Remaining == 1000, "first contact removes blocking panel only");
         WaitFor(p[0], .7);
         Tap(p[0],"Mouse2");
         Check(p[1].Body.Remaining < 1000 && p[0].Powers.Notice == 12, "action travels through the new opening");
-        p[1].Player.ApplyPose(new V(-14,4,-14), default(V), 0, true, false, false);
+        p[1].Player.ApplyPose(new V(-53,District.Storey,-55), default(V), 0, true, false, false);
         p[1].Player.Aim(0, 1.25);
         Tap(p[1],"Mouse2");
-        Check(round.Removed(2) && !round.Removed(4), "independent roof tile hit");
+        Check(round.Removed(2) && !round.Removed(4), "independent upper floor tile hit");
         WaitFor(p[1], .85);
         Check(Close(p[1].Player.Position.Y,0), "fall through missing floor");
         p[0].SetMatch(null,0);
         p[0].SetMatch(new CityMatch(178,3),0);
-        Check(p[0].Match.Broken == 0 && p[0].Body.Remaining == 1000 && p[0].Match.Score(0) == 0, "clean rematch");
+        Check(Array.TrueForAll(p[0].Match.Broken, word => word == 0) && p[0].Body.Remaining == 1000 && p[0].Match.Score(0) == 0, "clean rematch");
         p = CityPlayers(4);
         round = p[0].Match;
         for (int step = 0; step < CityMatch.Duration && !round.Finished; step++)

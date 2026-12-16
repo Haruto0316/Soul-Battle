@@ -58,7 +58,7 @@ namespace Soul
                 h.Wide = (mode & 32) != 0;
                 h.Distance = r.ReadUShort() / 100.0;
                 double x = r.ReadShort() / 100.0, z = r.ReadShort() / 100.0;
-                if (Math.Abs(x) > 28 || z < -28 || z > 46 || h.Distance > 91) return false;
+                if (Math.Abs(x) > District.Edge || Math.Abs(z) > District.Edge || h.Distance > 91) return false;
                 h.Barrier = AbilityRun.Wall(new V(x, 1.2, z), (mode & 64) != 0);
             }
             a.Score = r.ReadUShort();

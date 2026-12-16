@@ -71,11 +71,23 @@ namespace Soul
         {
             RectFill(1100, 102, 148, 215, Ink, .94f);
             Text(1114, 105, 120, 29, "マップ認識", 14, Mint, TextAnchor.MiddleCenter);
-            float unit = trial.Match == null ? 3 : 2.35f;
+            float unit = trial.Match == null ? 3 : (float)(66 / District.Edge);
             float cy = trial.Match == null ? 274 : 221;
-            foreach (Block block in trial.Player.Solids)
-                RectFill(1174 + (float)block.Min.X*unit, cy - (float)block.Max.Z*unit,
-                    (float)block.Size.X*unit, (float)block.Size.Z*unit, block.Max.Y <= 0 ? Panel : 0x57738c);
+            if (trial.Match == null)
+            {
+                foreach (Block block in trial.Player.Solids)
+                    RectFill(1174 + (float)block.Min.X*unit, cy - (float)block.Max.Z*unit,
+                        (float)block.Size.X*unit, (float)block.Size.Z*unit, block.Max.Y <= 0 ? Panel : 0x57738c);
+            }
+            else
+            {
+                RectFill(1108,155,132,132,Panel);
+                foreach (var b in District.Buildings)
+                    RectFill(1174+(float)(b.X-b.Half)*unit,cy-(float)(b.Z+7)*unit,
+                        (float)b.Half*2*unit,14*unit,b.Floors >= 4 ? 0x7996ae : 0x506c85);
+                foreach (var park in District.Parks)
+                    RectFill(1174+(float)(park.X-7)*unit,cy-(float)(park.Z+7)*unit,14*unit,14*unit,0x287b65);
+            }
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
                 Trial other = room.Player(i);
@@ -87,7 +99,7 @@ namespace Soul
         void Marker(Trial player, int color)
         {
             V p = player.Player.Position;
-            float unit = trial.Match == null ? 3 : 2.35f;
+            float unit = trial.Match == null ? 3 : (float)(66 / District.Edge);
             RectFill(1171 + (float)p.X*unit, (trial.Match == null ? 271 : 218) - (float)p.Z*unit, 6, 6, color);
         }
     }

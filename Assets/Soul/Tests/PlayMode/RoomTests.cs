@@ -171,9 +171,9 @@ namespace Soul.Tests
             Assert.AreEqual(host.Match.Team(1), guest.Match.Team(1));
             Assert.Less((second.Player.Position - host.Player(1).Player.Position).Length, .01);
             host.Match.Break(1);
-            host.Match.Break(32);
+            host.Match.Break(District.Panels.Length - 1);
             host.Match.Contact(first, host.Player(1), 10, Module.Sensor);
-            yield return Pump(host, guest, () => guest.Match.Removed(1) && guest.Match.Removed(32));
+            yield return Pump(host, guest, () => guest.Match.Removed(1) && guest.Match.Removed(District.Panels.Length - 1));
             Assert.AreEqual(host.Player(1).Body.Remaining, second.Body.Remaining);
             Assert.AreEqual(first.Player.Solids.Length, second.Player.Solids.Length);
             int remaining = second.Body.Remaining;
@@ -189,7 +189,7 @@ namespace Soul.Tests
             yield return Pump(host, guest, () => guest.Match == null);
             host.StartMatch();
             yield return Pump(host, guest, () => guest.Match != null);
-            Assert.AreEqual(0ul, guest.Match.Broken);
+            Assert.IsTrue(System.Array.TrueForAll(guest.Match.Broken, word => word == 0));
             guest.Stop();
             yield return Pump(host, guest, () => host.Match.Finished);
             Assert.AreEqual(2, host.Match.Score(0));

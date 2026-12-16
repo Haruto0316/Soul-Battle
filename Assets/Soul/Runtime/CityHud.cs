@@ -95,6 +95,16 @@ namespace Soul
             if (trial.InScope) { ScopeStatus(); return; }
             if (!trial.Body.Out)
             {
+                V pos = trial.Player.Position;
+                foreach (var b in District.Buildings)
+                {
+                    if (System.Math.Abs(pos.X-b.X) > b.Half || System.Math.Abs(pos.Z-b.Z) > 7) continue;
+                    int floor = 1 + (int)(pos.Y / District.Storey);
+                    string label = floor > b.Floors ? "屋上" : $"{floor} 階   /   {b.Floors} 階建て";
+                    RectFill(32,row,252,33,Ink,.9f);
+                    Text(50,row,210,33,label,15,Orange);
+                    break;
+                }
                 RectFill(637,357,6,6,Ink);
                 RectFill(638,358,4,4,Paper);
                 RectFill(623,359,9,2,Paper);

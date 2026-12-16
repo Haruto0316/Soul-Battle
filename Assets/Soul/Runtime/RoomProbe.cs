@@ -66,12 +66,12 @@ namespace Soul
                 {
                     network.StartMatch();
                     network.Match.Break(0);
-                    network.Match.Break(2);
+                    network.Match.Break(District.Panels.Length - 1);
                     completeAt = now;
                 }
                 var match = network.Match;
                 if (match == null) continue;
-                if (!match.Finished && trial.Match == match && match.Removed(0) && match.Removed(2) &&
+                if (!match.Finished && trial.Match == match && match.Removed(0) && match.Removed(District.Panels.Length - 1) &&
                     (network.Player(0).Player.Position - network.Player(1).Player.Position).Length > 1)
                     synced = true;
                 if (host && !full && !match.Finished && now - completeAt > 2)

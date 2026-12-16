@@ -10,8 +10,8 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5507;
-        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 7 + 23;
+        public const uint Protocol = 0x534f5508;
+        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 7 + 15 + 8 * District.DamageWords;
 
         public static void WriteMatch(ref DataStreamWriter w, CityMatch match)
         {
@@ -19,7 +19,7 @@ namespace Soul
             w.WriteUShort((ushort)(match?.Participants ?? 0));
             w.WriteUShort((ushort)(match?.Remaining ?? 0));
             w.WriteUShort((ushort)(match?.Alive ?? 0));
-            w.WriteULong(match?.Broken ?? 0);
+            for (int i = 0; i < District.DamageWords; i++) w.WriteULong(match?.Broken[i] ?? 0);
             w.WriteByte((byte)(match?.Finished == true ? 1 : 0));
             for (int i = 0; i < 4; i++) w.WriteByte((byte)(match?.Kills[i] ?? 0));
         }
@@ -27,7 +27,8 @@ namespace Soul
         public static bool ReadMatch(ref DataStreamReader r, ref CityMatch match, int self)
         {
             int seed = r.ReadInt(), participants = r.ReadUShort(), ticks = r.ReadUShort(), alive = r.ReadUShort();
-            ulong broken = r.ReadULong();
+            var broken = new ulong[District.DamageWords];
+            for (int i = 0; i < broken.Length; i++) broken[i] = r.ReadULong();
             int done = r.ReadByte();
             if (seed == 0)
             {
@@ -199,7 +200,7 @@ namespace Soul
             float yaw = r.ReadFloat(), pitch = r.ReadFloat(), stride = r.ReadFloat();
             byte flags = r.ReadByte(), stage = r.ReadByte();
             float time = r.ReadFloat();
-            if (!(position.Length < 100 && velocity.Length < 120 && Math.Abs(yaw) <= 6.29f &&
+            if (!(position.Length < 105 && velocity.Length < 120 && Math.Abs(yaw) <= 6.29f &&
                 Math.Abs(pitch) < 2 && stride >= 0 && stride < 1e9f && time >= 0 && time < 1e8f) ||
                 stage > 3 || flags > 7) return false;
             if (!own) trial.Player.Aim(yaw, pitch);

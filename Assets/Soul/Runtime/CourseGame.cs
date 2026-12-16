@@ -55,7 +55,7 @@ namespace Soul
         }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        void DrawPreview(string captureName)
+        void DrawPreview(string captureName, bool showHud = true)
         {
             var rt = RenderTexture.GetTemporary(1280, 720, 24);
             var prior = RenderTexture.active;
@@ -67,7 +67,7 @@ namespace Soul
                 RenderTexture.active = rt;
                 GL.PushMatrix();
                 GL.LoadPixelMatrix(0, rt.width, rt.height, 0);
-                try { hud.DrawOffscreen(); }
+                try { if (showHud) hud.DrawOffscreen(); }
                 finally { GL.PopMatrix(); }
                 pixels.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
                 pixels.Apply();
@@ -119,11 +119,26 @@ namespace Soul
             DrawPreview(System.IO.Path.Combine(path, "ability-magazine.png"));
             Room.PracticeCity();
             yield return new WaitForSecondsRealtime(.3f);
-            Game.Player.ApplyPose(new V(0,0,-14), default, 0, true, false, false);
-            Game.Player.Aim(0, .045);
+            Game.Player.ApplyPose(new V(-.9,0,-3), default, 0, true, false, false);
+            Game.Player.Aim(.79, -.17);
             RefreshView();
             energy.Draw(Game, clock);
             DrawPreview(System.IO.Path.Combine(path, "city.png"));
+            var tower = System.Array.Find(District.Buildings, b => b.Floors == 6);
+            Game.Player.ApplyPose(new V(tower.StairX(0)+2.4,0,tower.Z-4.55), default, 0, true, false, false);
+            Game.Player.Aim(-.53,.045);
+            RefreshView();
+            energy.Draw(Game, clock);
+            DrawPreview(System.IO.Path.Combine(path, "city-stairs.png"));
+            Game.Player.ApplyPose(new V(tower.X-5.5,tower.Roof,tower.Z+5.8), default, 0, true, false, false);
+            Game.Player.Aim(-.58,.46);
+            RefreshView();
+            energy.Draw(Game, clock);
+            DrawPreview(System.IO.Path.Combine(path, "city-roof.png"));
+            View.transform.position = new Vector3(33,73,-89);
+            View.transform.LookAt(new Vector3(0,4,-8));
+            DrawPreview(System.IO.Path.Combine(path, "city-aerial.png"), false);
+            RefreshView();
             for (int i = 1; i < 4; i += 2)
                 Room.Match.Contact(Game, Room.Player(i), 1000, Module.Drive);
             yield return new WaitForSecondsRealtime(.2f);

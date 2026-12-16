@@ -23,6 +23,9 @@ namespace Soul
         public V Eye { get { return Position + V.Up * (Height - 0.20); } }
 
         readonly VirtualBody body;
+        internal CityMatch City;
+        Block[] local;
+        const double StepHeight = .25;
 
         public Motor(Tuning tune, Block[] solids, V spawn, VirtualBody body = null)
         {
@@ -62,25 +65,26 @@ namespace Soul
             V delta = V.Right.Turn(Yaw) * 0.62 - Sight * Tune.CameraDistance;
             double t = 1;
             foreach (var b in Solids) t = Math.Min(t, b.CameraFraction(Eye, delta));
-            return Eye + delta * t;
+            // A camera exactly on a ceiling also intersects it on the next outward ray.
+            return Eye + delta * (t < 1 ? Math.Max(0, t - .001) : 1);
         }
 
         bool CanStand()
         {
-            foreach (var b in Solids)
+            foreach (var b in local)
                 if (b.OverlapsXZ(Position, Radius) && b.Max.Y > Position.Y && b.Min.Y < Position.Y + Standing)
                     return false;
             return true;
         }
 
         // Resolve each horizontal axis separately so motion along walls stays free.
-        double Slide(V p, double move, bool xAxis)
+        double Slide(V p, double move, bool xAxis, double rise)
         {
             double at = xAxis ? p.X : p.Z;
             double next = at + move;
-            foreach (var b in Solids)
+            foreach (var b in local)
             {
-                if (p.Y >= b.Max.Y || p.Y + Height <= b.Min.Y) continue;
+                if (p.Y + rise >= b.Max.Y || p.Y + Height <= b.Min.Y) continue;
                 if (xAxis ? (p.Z + Radius <= b.Min.Z || p.Z - Radius >= b.Max.Z)
                           : (p.X + Radius <= b.Min.X || p.X - Radius >= b.Max.X)) continue;
                 double lo = (xAxis ? b.Min.X : b.Min.Z) - Radius;
@@ -88,11 +92,15 @@ namespace Soul
                 if (at <= lo) next = Math.Min(next, lo);
                 if (at >= hi) next = Math.Max(next, hi);
             }
-            return next;
+            if (City == null) return next;
+            // Keep jumps from the outer rooftops inside the playable area.
+            const double limit = District.Edge - .4 - Radius;
+            return Math.Max(-limit, Math.Min(limit, next));
         }
 
         public void Tick(InputFrame input)
         {
+            local = City != null && Solids == City.Solids ? City.Near(Position) : Solids;
             Low = input.Crouch || (Low && !CanStand());
             Running = !Low && input.Dash;
             double speed = Low ? Tune.Crouch : Running ? Tune.Dash : Tune.Walk;
@@ -100,14 +108,34 @@ namespace Soul
             V direction = new V(input.Side, 0, input.Forward).Unit.Turn(Yaw);
             V delta = direction * (speed * Step);
             V start = Position;
-            double x = Slide(start, delta.X, true);
-            double z = Slide(new V(x, start.Y, start.Z), delta.Z, false);
+            double rise = City != null && Grounded && !input.Jump ? StepHeight : 0;
+            double x = Slide(start, delta.X, true, rise);
+            double z = Slide(new V(x, start.Y, start.Z), delta.Z, false, rise);
+            if (rise > 0)
+            {
+                V next = new V(x, start.Y, z);
+                double floor = double.NegativeInfinity, ceiling = double.PositiveInfinity;
+                foreach (var b in local)
+                {
+                    if (!b.OverlapsXZ(next, Radius)) continue;
+                    if (b.Max.Y <= start.Y + rise) floor = Math.Max(floor, b.Max.Y);
+                    else ceiling = Math.Min(ceiling, b.Min.Y);
+                }
+                // Follow a single tread up or down, leaving larger drops to gravity.
+                if (floor >= start.Y - rise && floor + Height <= ceiling)
+                    start = new V(start.X, floor, start.Z);
+                else if (floor > start.Y)
+                {
+                    x = Slide(start, delta.X, true, 0);
+                    z = Slide(new V(x, start.Y, start.Z), delta.Z, false, 0);
+                }
+            }
             double vy = Velocity.Y;
             if (Grounded && input.Jump && !Low) vy = Math.Sqrt(2 * Tune.Gravity * (body == null ? Tune.Jump : body.JumpHeight));
             double y = start.Y + vy * Step - 0.5 * Tune.Gravity * Step * Step;
             vy -= Tune.Gravity * Step;
             Grounded = false;
-            foreach (var b in Solids)
+            foreach (var b in local)
             {
                 if (!b.OverlapsXZ(new V(x, y, z), Radius)) continue;
                 if (start.Y >= b.Max.Y && y <= b.Max.Y)

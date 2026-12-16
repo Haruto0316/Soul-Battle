@@ -137,7 +137,7 @@ namespace Soul
             Body = new VirtualBody(Tune, Profile);
             cachedTerrain = null;
             V start = Match == null ? spawn : Match.Spawn(Seat);
-            Player = new Motor(Tune, Terrain, start, Body);
+            Player = new Motor(Tune, Terrain, start, Body) { City = Match };
             if (Match != null) Player.Aim(Math.Atan2(-start.X, -start.Z), .045);
             started = false;
             Stage = 0;

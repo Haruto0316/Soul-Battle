@@ -3,61 +3,6 @@ using System.Collections.Generic;
 
 namespace Soul
 {
-    // Permanent streets plus individually removable facade panels and roof tiles.
-    public static class District
-    {
-        public const double Edge = 28;
-        public static readonly Block[] Streets, Panels;
-        public static readonly V[] Starts = {
-            new V(-23,0,0), new V(23,0,0), new V(0,0,-23), new V(0,0,23),
-            new V(-22,0,-21), new V(22,0,-21), new V(-22,0,21), new V(22,0,21),
-            new V(-11,0,-22), new V(11,0,-22), new V(-11,0,22), new V(11,0,22),
-            new V(-14,0,0), new V(14,0,0), new V(0,0,-14), new V(0,0,14)
-        };
-
-        static District()
-        {
-            var fixedParts = new List<Block>();
-            var panels = new List<Block>();
-            fixedParts.Add(new Block(new V(0,-.5,0), new V(56,1,56), 0x526479));
-            for (int x = -1; x <= 1; x += 2)
-            {
-                fixedParts.Add(new Block(new V(27.8*x,2,0), new V(.4,4,56), 0x344c67));
-                fixedParts.Add(new Block(new V(0,2,27.8*x), new V(56,4,.4), 0x344c67));
-                for (int z = -1; z <= 1; z += 2)
-                {
-                    int color = x*z > 0 ? 0xf08446 : 0x138baf;
-                    V c = new V(12*x,0,12*z);
-                    for (int s = -1; s <= 1; s += 2)
-                    {
-                        panels.Add(new Block(c + new V(s*4.85,1.85,0), new V(.3,3.7,10), color));
-                        for (int k = -1; k <= 1; k += 2)
-                        {
-                            panels.Add(new Block(c + new V(3.1*k,1.85,s*4.85), new V(3.2,3.7,.3), 0xd8e5ea));
-                            panels.Add(new Block(c + new V(2.5*k,3.85,2.5*s), new V(5,.3,5), 0x90adbf));
-                        }
-                    }
-                    for (int i = 0; i < 4; i++)
-                        fixedParts.Add(new Block(new V(18.45*x,.5*(i+1),(7.5+i*2.5)*z),
-                            new V(2.9,i+1,2.5), 0x648198));
-                    fixedParts.Add(new Block(new V(4.6*x,.6,4.6*z), new V(3,1.2,1.4), color));
-                    fixedParts.Add(new Block(new V(23*x,1,11*z), new V(2,2,5), 0x345675));
-                }
-            }
-            Streets = fixedParts.ToArray();
-            Panels = panels.ToArray();
-            if (Panels.Length > 64) throw new InvalidOperationException("Panel mask exhausted");
-        }
-
-        public static bool Free(V p)
-        {
-            foreach (var group in new[] { Streets, Panels })
-                foreach (var b in group)
-                    if (b.Max.Y > p.Y && b.Min.Y < p.Y + Motor.Standing && b.OverlapsXZ(p, Motor.Radius)) return false;
-            return Math.Abs(p.X) < Edge && Math.Abs(p.Z) < Edge;
-        }
-    }
-
     public sealed class CityMatch
     {
         public const int Duration = 300 * 120;
@@ -68,7 +13,9 @@ namespace Soul
         public int Remaining { get; private set; }
         public int Alive { get; private set; }
         public bool Finished { get; private set; }
-        public ulong Broken { get; private set; }
+        public readonly ulong[] Broken = new ulong[District.DamageWords];
+        public int Revision { get; private set; }
+        readonly Dictionary<int, Block[]> nearby = new Dictionary<int, Block[]>();
         public Block[] Solids { get; private set; }
         public int Team(int seat) { return team[seat]; }
         public V Spawn(int seat) { return starts[seat]; }
@@ -84,7 +31,6 @@ namespace Soul
             Teams = Math.Max(2, (count+2)/3);
             Remaining = Duration;
             var options = new List<V>(District.Starts);
-            options.RemoveAll(p => !District.Free(p));
             if (options.Count < count) throw new InvalidOperationException("Insufficient clear spawns");
             var random = new Random(seed);
             int assigned = 0;
@@ -117,7 +63,22 @@ namespace Soul
             return rank;
         }
 
-        public bool Removed(int i) { return (Broken & (1UL << i)) != 0; }
+        public bool Removed(int i) { return (Broken[i >> 6] & (1UL << (i & 63))) != 0; }
+
+        // One 8 m cell plus a 1 m margin covers a simulation step and the body radius.
+        internal Block[] Near(V at)
+        {
+            int x = (int)Math.Floor(at.X/8), z = (int)Math.Floor(at.Z/8);
+            int key = x*256 + z;
+            Block[] result;
+            if (!nearby.TryGetValue(key, out result))
+            {
+                V center = new V(x*8+4,0,z*8+4);
+                result = Array.FindAll(Solids, b => b.OverlapsXZ(center, 5));
+                nearby.Add(key, result);
+            }
+            return result;
+        }
 
         void Rebuild()
         {
@@ -125,12 +86,14 @@ namespace Soul
             for (int i = 0; i < District.Panels.Length; i++)
                 if (!Removed(i)) blocks.Add(District.Panels[i]);
             Solids = blocks.ToArray();
+            nearby.Clear();
+            Revision++;
         }
 
         public bool Break(int index)
         {
             if (Finished || index < 0 || index >= District.Panels.Length || Removed(index)) return false;
-            Broken |= 1UL << index;
+            Broken[index >> 6] |= 1UL << (index & 63);
             Rebuild();
             return true;
         }
@@ -147,14 +110,24 @@ namespace Soul
             Finished = Remaining == 0 || sides <= 1;
         }
 
-        public bool Apply(int ticks, int alive, ulong broken, bool finished)
+        public bool Apply(int ticks, int alive, ulong[] broken, bool finished)
         {
             if (ticks < 0 || ticks > Duration || (alive & ~Participants) != 0 ||
-                (broken >> District.Panels.Length) != 0) return false;
+                broken == null || broken.Length != Broken.Length) return false;
+            int count = District.Panels.Length, tail = count % 64;
+            if (tail > 0 && (broken[count/64] >> tail) != 0) return false;
+            for (int i = (count+63)/64; i < broken.Length; i++)
+                if (broken[i] != 0) return false;
             Remaining = ticks;
             Alive = alive;
             Finished = finished;
-            if (broken != Broken) { Broken = broken; Rebuild(); }
+            for (int i = 0; i < Broken.Length; i++)
+            {
+                if (broken[i] == Broken[i]) continue;
+                Array.Copy(broken, Broken, broken.Length);
+                Rebuild();
+                break;
+            }
             return true;
         }
 
