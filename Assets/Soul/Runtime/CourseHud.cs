@@ -88,7 +88,9 @@ namespace Soul
         {
             if (Waiting || !trial.Paused) return;
             UpdateLayout();
+            if (voicePanel) { ClickVoice(); return; }
             if (rooms) { ClickRoom(); return; }
+            if (trial.Match != null && !room.Solo && PracticeButton.Contains(mouse)) { OpenVoice(); return; }
             if (!room.Active && PracticeButton.Contains(mouse)) { room.PracticeCity(); return; }
             foreach (var button in buttons)
             {
@@ -161,6 +163,7 @@ namespace Soul
             else if (room.Match?.Finished == true) ResultsPanel();
             else if (Equipping) EquipmentPanel();
             else if (Inspecting) BodyPanel();
+            else if (trial.Paused && voicePanel) VoicePanel();
             else if (trial.Paused && rooms) RoomPanel();
             else if (trial.Paused) Menu();
             else if (trial.Match != null) CityOverlay();
@@ -262,6 +265,7 @@ namespace Soul
             Text(226, 499, 145, 36, "マウス感度", 16);
             Text(396, 499, 60, 36, (c.Sensitivity * .1f).ToString("0.0"), 17, Paper, TextAnchor.MiddleCenter);
             if (!room.Active && !Waiting) Button(PracticeButton, "市街地で練習    /    2 対 2・NPC 3 人・5 分", false, 16);
+            else if (trial.Match != null && !room.Solo && !Waiting) Button(PracticeButton,"チーム音声    /    マイク・音量・ブロック・通報",false,16);
             else Text(226, 548, 818, 33, Waiting ? (editing == (int)Command.Menu ?
                 "現在のキーを押すと変更せずに戻ります。" : "Esc で割り当てをキャンセル") :
                 room.Match == null ? "ルーム情報からホストが市街地戦を開始できます。" : room.Solo ? "練習を一時停止しました。" : "設定中も試合は進行します。", 14, Muted);

@@ -27,6 +27,11 @@ namespace Soul
 
         public bool RoomInput(string key)
         {
+            if (voicePanel && key != "Mouse1")
+            {
+                if (key == "Escape") voicePanel = false;
+                return true;
+            }
             if (!rooms || key == "Mouse1") return false;
             if (key == "Escape") GoBack();
             else if (!room.Active)
@@ -88,7 +93,7 @@ namespace Soul
             }
             else
             {
-                string side = room.Host ? "HOST" : "GUEST";
+                string side = room.Dedicated ? "DEDICATED" : room.Host ? "HOST" : "GUEST";
                 Text(320, 190, 640, 42, (room.Relay ? "RELAY" : "LOCAL") + "    /    " + side, 19, Mint);
                 Text(320, 242, 640, 82, room.Ready ? room.Code : room.Status, 40);
                 if (room.Ready)
@@ -96,9 +101,16 @@ namespace Soul
                     Text(320, 330, 630, 46, $"参加中   {room.Count} / {RoomWire.Capacity} 人     自分   P{room.Self+1:00}", 21);
                     if (room.Host && room.Match == null && room.Count >= 2)
                         Button(StartCity, "市街地戦を開始    /    5 分", true, 18);
-                    else Text(320, 399, 630, 50, room.Match != null ? "試合中です。ホストが退出するとルームは解散します。" :
-                        room.Host ? "参加コードを共有してください。2 人以上で市街地戦を開始できます。" :
-                        "市街地戦はホストが開始できます。", 16, Muted);
+                    else
+                    {
+                        string hint;
+                        if (room.Dedicated) hint = room.Match == null ?
+                            "専用サーバー    /    12 人揃うと自動で開始します。" : "専用サーバーで試合中です。";
+                        else if (room.Match != null) hint = "試合中です。ホストが退出するとルームは解散します。";
+                        else hint = room.Host ? "参加コードを共有してください。2 人以上で市街地戦を開始できます。" :
+                            "市街地戦はホストが開始できます。";
+                        Text(320,399,630,50,hint,16,Muted);
+                    }
                     Text(320, 459, 630, 40, $"送信   {room.SentBytes / 1024} KiB      受信   {room.ReceivedBytes / 1024} KiB      更新平均   {room.MeanUpdateMs:F2} ms", 15, Mint);
                 }
                 Button(Leave, room.Ready ? (room.Host ? "解散して退出" : "退出") : "キャンセル", true, 16);
@@ -119,7 +131,7 @@ namespace Soul
             Text(421, 30, 438, 51, $"{kind}    {room.Code}     /     P{room.Self+1:00}     /     {room.Count} 人",
                 19, Mint, TextAnchor.MiddleCenter);
             RectFill(409, 83, 462, 32, Ink, .9f);
-            string hint = room.Host ? room.Count < 2 ? "市街地戦にはもう 1 人必要です" :
+            string hint = room.Dedicated ? "専用サーバー    /    12 人で自動開始" : room.Host ? room.Count < 2 ? "市街地戦にはもう 1 人必要です" :
                 trial.Bindings.Label(Command.Menu) + " → ルーム情報・退出 → 市街地戦を開始" : "ホストが市街地戦を開始できます";
             Text(409, 83, 462, 32, hint, 14, Paper, TextAnchor.MiddleCenter);
             for (int i = 0; i < RoomWire.Capacity; i++)

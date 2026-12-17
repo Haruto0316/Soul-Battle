@@ -28,6 +28,7 @@ namespace Soul
             int participants = 0;
             for (int i = 0; i < players.Length; i++)
                 if (players[i] != null) participants |= 1 << i;
+            ResetTeam();
             match = new CityMatch(UnityEngine.Random.Range(1, int.MaxValue), participants);
             accumulator = 0;
             for (int i = 0; i < players.Length; i++) players[i]?.SetMatch(match, i);
@@ -38,6 +39,7 @@ namespace Soul
         {
             if (match == null || !Host || !match.Finished) return;
             if (Solo) { Stop(); local.Pause(false); return; }
+            ExpireSeats(double.PositiveInfinity);
             match = null;
             accumulator = 0;
             local.Pause(false);
@@ -50,8 +52,13 @@ namespace Soul
             while (accumulator + 1e-10 >= Motor.Step && !match.Finished)
             {
                 accumulator -= Motor.Step;
-                if (local.Paused) local.Advance(Motor.Step, new InputFrame { Cancel = true });
-                else local.Advance(Motor.Step);
+                if (!Dedicated)
+                {
+                    if (local.Paused) local.Advance(Motor.Step, new InputFrame { Cancel = true });
+                    else local.Advance(Motor.Step);
+                }
+                foreach (var saved in reserved.Values)
+                    saved.Seat.Game.Advance(Motor.Step, new InputFrame { Cancel = true });
                 if (Solo)
                 {
                     for (int i = 1; i < Count; i++) match.PracticeStep(players[i]);
@@ -62,6 +69,7 @@ namespace Soul
                 // The score and survivor mask remain frozen while the lobby bodies are restored.
                 foreach (var seat in peers.Values) seat.ClearInput();
                 for (int i = 0; i < players.Length; i++) players[i]?.SetMatch(null, i);
+                ResetTeam();
                 local.Pause(true);
             }
         }

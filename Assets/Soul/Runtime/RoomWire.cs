@@ -9,8 +9,8 @@ namespace Soul
     static class RoomWire
     {
         public const int Capacity = 12;
-        public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4;
-        public const uint Protocol = 0x534f5508;
+        public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4, Leave = 5, Voice = 6, BlockVoice = 7, Report = 8;
+        public const uint Protocol = 0x534f5509;
         public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 7 + 15 + 8 * District.DamageWords;
 
         public static void WriteMatch(ref DataStreamWriter w, CityMatch match)
@@ -36,7 +36,7 @@ namespace Soul
                 match = null;
                 return true;
             }
-            if (seed < 0 || done > 1 || participants >= 4096 || (participants & 1) == 0 ||
+            if (seed < 0 || done > 1 || participants >= 4096 || (participants & (participants - 1)) == 0 ||
                 (participants & (1 << self)) == 0) return false;
             if (match == null || seed != match.Seed) match = new CityMatch(seed, participants);
             if (match.Participants != participants || !match.Apply(ticks, alive, broken, done == 1)) return false;
@@ -52,23 +52,27 @@ namespace Soul
             return true;
         }
 
-        public static void WriteHello(ref DataStreamWriter w, string code, ulong session, byte profile, int layout)
+        public static void WriteHello(ref DataStreamWriter w, string code, Guid session, byte profile, int layout, int round)
         {
             w.WriteByte(Hello);
             w.WriteUInt(Protocol);
-            w.WriteULong(session);
+            w.WriteInt(round);
+            foreach (byte value in session.ToByteArray()) w.WriteByte(value);
             w.WriteByte(profile);
             w.WriteInt(layout);
             foreach (char c in code) w.WriteByte((byte)c);
         }
 
-        public static bool Accept(ref DataStreamReader r, string code, out ulong session, out byte profile, out int layout)
+        public static bool Accept(ref DataStreamReader r, string code, int round, out Guid session, out byte profile, out int layout)
         {
             layout = 0;
-            session = 0;
+            session = default;
             profile = 0;
-            if (r.Length != 18 + code.Length || r.ReadUInt() != Protocol) return false;
-            session = r.ReadULong();
+            if (r.Length != 30 + code.Length || r.ReadUInt() != Protocol || r.ReadInt() != round) return false;
+            byte[] token = new byte[16];
+            for (int i = 0; i < token.Length; i++) token[i] = r.ReadByte();
+            session = new Guid(token);
+            if (session == Guid.Empty) return false;
             profile = r.ReadByte();
             layout = r.ReadInt();
             if (profile == 0 || profile > Aptitude.Patterns || !Loadout.Valid(layout)) return false;

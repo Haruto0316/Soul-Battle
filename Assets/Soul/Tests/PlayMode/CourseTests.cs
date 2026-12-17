@@ -25,6 +25,7 @@ namespace Soul.Tests
                 InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             InputSystem.settings = testInput;
             CourseGame.LaunchProfile = 0;
+            CourseGame.LocalPortOverride = 17993;
             yield return SceneManager.LoadSceneAsync("Course");
             course = Object.FindFirstObjectByType<CourseGame>();
             Assert.That(course, Is.Not.Null);
@@ -36,6 +37,7 @@ namespace Soul.Tests
         [TearDown]
         public void RestoreInputSettings()
         {
+            CourseGame.LocalPortOverride = null;
             InputSystem.settings = originalInput;
             Object.Destroy(testInput);
         }
@@ -427,7 +429,7 @@ namespace Soul.Tests
         [UnityTest]
         public IEnumerator JoinFromMenuAndSeeHostLeave()
         {
-            using var host = new RoomSession(new Trial(course.Game.Tune, new Controls(), code: 3));
+            using var host = new RoomSession(new Trial(course.Game.Tune, new Controls(), code: 3), CourseGame.LocalPortOverride);
             Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
             Mouse mouse = InputSystem.AddDevice<Mouse>();
             const string pref = "controls.v1";
@@ -493,6 +495,80 @@ namespace Soul.Tests
                 InputSystem.RemoveDevice(keyboard);
                 InputSystem.RemoveDevice(mouse);
                 if (hadProfile) PlayerPrefs.SetString(pref, saved);
+                else PlayerPrefs.DeleteKey(pref);
+                PlayerPrefs.Save();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LimitedSpectatorCameraAndVoiceMenu()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var clients = new RoomSession[4];
+            var room = course.Room;
+            const string pref = "controls.v1";
+            bool had = PlayerPrefs.HasKey(pref);
+            string saved = PlayerPrefs.GetString(pref);
+            try
+            {
+                room.Open(true,false);
+                for (int i = 0; i < clients.Length; i++)
+                {
+                    clients[i] = new RoomSession(new Trial(course.Game.Tune,new Controls(),code:3),CourseGame.LocalPortOverride);
+                    clients[i].Open(false,false,room.Code);
+                }
+                double limit = Time.realtimeSinceStartupAsDouble+8;
+                while (room.Count < 5 && Time.realtimeSinceStartupAsDouble < limit)
+                {
+                    foreach (var client in clients) client.Update(.016);
+                    yield return null;
+                }
+                Assert.AreEqual(5,room.Count);
+                room.StartMatch();
+                yield return null;
+                room.Match.Contact(room.Player(1),course.Game,1000,Module.Drive);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(2,room.Watching);
+                yield return Click(mouse,640,360);
+                Assert.AreEqual(4,room.Watching);
+                var target = room.Player(4).Player;
+                var originalYaw = target.Yaw;
+                course.Game.Player.Aim(1.2,.45);
+                yield return null;
+                var eye = new Vector3((float)target.Eye.X,(float)target.Eye.Y,(float)target.Eye.Z);
+                Assert.LessOrEqual(Vector3.Distance(eye,course.View.transform.position),course.Game.Tune.CameraDistance+.001);
+                Assert.AreEqual(originalYaw,target.Yaw);
+                Assert.Greater(course.View.transform.forward.x,.7f);
+                yield return Tap(keyboard,Key.Escape);
+                yield return Click(mouse,480,565);
+                yield return Click(mouse,630,212);
+                Assert.AreEqual(RoomSession.Mic.Push,room.MicrophoneMode);
+                yield return Click(mouse,470,350);
+                yield return Click(mouse,723,352);
+                Assert.AreEqual(90,room.Volume[2]);
+                Assert.IsTrue(room.Muted[2]);
+                yield return Click(mouse,846,352);
+                Assert.IsTrue(room.Blocked(2));
+                yield return Click(mouse,370,215);
+                Assert.AreEqual(RoomSession.Mic.Off,room.MicrophoneMode);
+                yield return Tap(keyboard,Key.Escape);
+                Assert.IsTrue(course.Game.Paused);
+                yield return Tap(keyboard,Key.Escape);
+                Assert.IsFalse(course.Game.Paused);
+                room.Match.Contact(room.Player(1),room.Player(4),1000,Module.Drive);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(2,room.Watching);
+            }
+            finally
+            {
+                foreach (var client in clients) client?.Dispose();
+                room.Stop();
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                if (had) PlayerPrefs.SetString(pref,saved);
                 else PlayerPrefs.DeleteKey(pref);
                 PlayerPrefs.Save();
             }

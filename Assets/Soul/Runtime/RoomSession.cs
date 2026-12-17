@@ -22,7 +22,8 @@ namespace Soul
         sealed class NetworkTuning
         {
             public int localPort, sendHz;
-            public float localConnectSeconds, relayConnectSeconds, handshakeSeconds, rosterTimeoutSeconds, inputTimeoutSeconds;
+            public float localConnectSeconds, relayConnectSeconds, handshakeSeconds, rosterTimeoutSeconds;
+            public float inputTimeoutSeconds, reconnectSeconds, resultsSeconds;
 
             public static NetworkTuning Load()
             {
@@ -30,7 +31,8 @@ namespace Soul
                 if (config.localPort < 1024 || config.localPort > ushort.MaxValue ||
                     config.sendHz < 5 || config.sendHz > 60 || config.localConnectSeconds <= 0 ||
                     config.relayConnectSeconds <= 0 || config.handshakeSeconds <= 0 ||
-                    config.rosterTimeoutSeconds <= 0 || config.inputTimeoutSeconds <= 0)
+                    config.rosterTimeoutSeconds <= 0 || config.inputTimeoutSeconds <= 0 ||
+                    config.reconnectSeconds <= 0 || config.resultsSeconds <= 0)
                     throw new InvalidOperationException("Invalid room settings in Network.json");
                 return config;
             }
@@ -38,8 +40,8 @@ namespace Soul
 
         readonly NetworkTuning tuning = NetworkTuning.Load();
         readonly Trial local;
-        readonly ulong session = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
-        readonly Dictionary<ulong, byte> profiles = new();
+        readonly Guid session = Guid.NewGuid();
+        readonly Dictionary<Guid, byte> profiles = new();
         readonly ushort port;
         readonly Dictionary<NetworkConnection, Seat> peers = new();
         readonly Dictionary<NetworkConnection, double> pending = new();
@@ -73,19 +75,22 @@ namespace Soul
             this.port = port ?? (ushort)tuning.localPort;
         }
 
-        public void Open(bool host, bool relay, string code = "", string profile = "course")
+        public void Open(bool host, bool relay, string code = "", string profile = "course", bool dedicated = false)
         {
             if (Active) return;
             if (local.Profile.Code == 0) { Status = "魂適性診断を完了してください"; return; }
             if (!host && !ValidCode(code)) { Status = "参加コードを確認してください"; return; }
+            Dedicated = host && dedicated;
+            relayProfile = profile;
             Host = host;
             Relay = relay;
             Active = true;
-            Self = host ? 0 : -1;
+            Self = host && !Dedicated ? 0 : -1;
             Code = host ? "" : code;
             sequence = received = 0;
             jumps = resets = 0;
             Array.Clear(actions, 0, actions.Length);
+            Recoveries = 0;
             SentBytes = ReceivedBytes = 0;
             samples = 0;
             MeanUpdateMs = 0;
@@ -114,7 +119,7 @@ namespace Soul
                 RelayServerData data;
                 if (Host)
                 {
-                    var allocation = await RelayService.Instance.CreateAllocationAsync(Capacity - 1);
+                    var allocation = await RelayService.Instance.CreateAllocationAsync(Dedicated ? Capacity : Capacity - 1);
                     if (generation != attempt) return;
                     string code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
                     if (generation != attempt) return;
@@ -133,7 +138,8 @@ namespace Soul
             {
                 if (attempt != generation) return;
                 string reason = e is RequestFailedException error ? error.ErrorCode.ToString() : e.GetType().Name;
-                Stop("Relay 接続失敗  /  " + reason);
+                if (Reconnecting) ConnectionLost(Time.realtimeSinceStartupAsDouble);
+                else Stop("Relay 接続失敗  /  " + reason);
             }
         }
 
@@ -161,6 +167,7 @@ namespace Soul
         {
             Ready = true;
             Status = "接続済み";
+            if (Dedicated && Host) return;
             local.Reset();
             players[Self] = local;
             local.JoinField(players);
@@ -172,7 +179,16 @@ namespace Soul
             generation++;
             if (driver.IsCreated)
             {
-                if (!Host && server.IsCreated) driver.Disconnect(server);
+                if (!Host && server.IsCreated)
+                {
+                    if (Ready && !Reconnecting && driver.BeginSend(reliable, server, out var leave) == 0)
+                    {
+                        leave.WriteByte(Leave);
+                        Send(ref leave);
+                        driver.ScheduleFlushSend().Complete();
+                    }
+                    driver.Disconnect(server);
+                }
                 foreach (var pair in peers) driver.Disconnect(pair.Key);
                 // Transport processes disconnect requests in its update job before flushing.
                 driver.ScheduleUpdate().Complete();
@@ -181,6 +197,10 @@ namespace Soul
             }
             peers.Clear();
             profiles.Clear();
+            reserved.Clear();
+            identities.Clear();
+            Reconnecting = Dedicated = false;
+            ResetTeam();
             pending.Clear();
             Array.Clear(players, 0, Capacity);
             match = null;
@@ -196,7 +216,7 @@ namespace Soul
 
         public void Restart()
         {
-            if (match != null) return;
+            if (match != null || (Dedicated && Host)) return;
             if (Ready && !Host) resets++;
             local.Reset();
         }
@@ -220,6 +240,16 @@ namespace Soul
         void Pump(double dt)
         {
             double now = Time.realtimeSinceStartupAsDouble;
+            if (Reconnecting && now >= retryUntil)
+            {
+                Stop("再接続の猶予時間を過ぎました");
+                return;
+            }
+            if (Reconnecting && retryAt > 0)
+            {
+                if (now >= retryAt) RetryTransport(now);
+                return;
+            }
             if (!Ready && now - began > (Relay ? tuning.relayConnectSeconds : tuning.localConnectSeconds))
             {
                 Stop("接続がタイムアウトしました");
@@ -230,7 +260,7 @@ namespace Soul
             if (Relay)
             {
                 var status = driver.GetRelayConnectionStatus();
-                if (status == RelayConnectionStatus.AllocationInvalid) { Stop("Relay 接続が終了しました"); return; }
+                if (status == RelayConnectionStatus.AllocationInvalid) { ConnectionLost(now); return; }
                 if (Host && !Ready && status == RelayConnectionStatus.Established) Enter();
             }
             if (Host)
@@ -251,10 +281,9 @@ namespace Soul
                 if (type == EventType.Empty) break;
                 if (type == EventType.Disconnect)
                 {
-                    if (!Host) { Stop("ホストとの接続が終了しました"); return; }
+                    if (!Host) { ConnectionLost(now); return; }
                     pending.Remove(connection);
-                    if (peers.Remove(connection, out Seat seat)) players[seat.Id] = null;
-                    Count = 1 + peers.Count;
+                    Release(connection, now, false);
                 }
                 if (type == EventType.Data)
                 {
@@ -265,18 +294,22 @@ namespace Soul
                 if (type == EventType.Connect && !Host &&
                     driver.BeginSend(reliable, server, out var hello) == 0)
                 {
-                    WriteHello(ref hello, Code, session, local.Profile.Code, local.Powers.Layout);
+                    WriteHello(ref hello, Code, session, local.Profile.Code, local.Powers.Layout, match?.Seed ?? 0);
                     Send(ref hello);
                 }
             }
             if (!Ready) return;
             if (Host)
             {
+                ExpireSeats(now);
                 if (match != null) StepMatch(dt, now);
                 else
                 {
-                    if (local.Paused) local.Advance(dt, new InputFrame { Cancel = true });
-                    else local.Advance(dt);
+                    if (!Dedicated)
+                    {
+                        if (local.Paused) local.Advance(dt, new InputFrame { Cancel = true });
+                        else local.Advance(dt);
+                    }
                     accumulator += Math.Min(dt, .1);
                     while (accumulator >= Motor.Step)
                     {
@@ -292,7 +325,8 @@ namespace Soul
             }
             else
             {
-                if (now - lastRoster > tuning.rosterTimeoutSeconds) { Stop("同期がタイムアウトしました"); return; }
+                if (now - lastRoster > tuning.rosterTimeoutSeconds) { ConnectionLost(now); return; }
+                if (Reconnecting) return;
                 var input = local.Paused ? new InputFrame { Cancel = true } : local.Keyboard.Consume(local.Bindings);
                 if (input.Jump) jumps++;
                 for (int i = 0; i < actions.Length; i++)
@@ -319,12 +353,14 @@ namespace Soul
             byte kind = data.ReadByte();
             if (peers.TryGetValue(c, out var existing))
             {
-                if (kind == Control && match?.Finished != true) existing.Receive(ref data, now);
+                if (kind == Leave) Release(c, now, true);
+                else if (kind == Control && match?.Finished != true) existing.Receive(ref data, now);
+                else ReceiveTeam(kind, existing.Id, ref data, now);
                 return;
             }
             if (!pending.ContainsKey(c) || kind != Hello) return;
-            if (!Ready || match != null || Count >= Capacity || !Accept(ref data, Code, out ulong id, out byte profile, out int layout) ||
-                (profiles.TryGetValue(id, out byte locked) && locked != profile))
+            if (!Ready || !Accept(ref data, Code, match?.Seed ?? 0, out Guid id, out byte profile, out int layout) ||
+                !Admit(c, id, profile, layout, now))
             {
                 if (driver.BeginSend(reliable, c, out var decline) == 0)
                 {
@@ -334,15 +370,6 @@ namespace Soul
                 return;
             }
             pending.Remove(c);
-            byte slot = 1;
-            while (players[slot] != null) slot++;
-            profiles[id] = profile;
-            Seat seat = new Seat(slot, local.Tune, now, profile);
-            seat.Game.Equip(layout);
-            players[slot] = seat.Game;
-            seat.Game.JoinField(players);
-            peers.Add(c, seat);
-            Count = 1 + peers.Count;
         }
 
         void SendRoster(NetworkConnection c, byte id)
@@ -351,7 +378,7 @@ namespace Soul
             writer.WriteByte(Roster);
             writer.WriteUInt(sequence);
             writer.WriteByte(id);
-            writer.WriteByte((byte)Count);
+            writer.WriteByte((byte)(Count | (Dedicated ? 128 : 0)));
             WriteMatch(ref writer, match);
             for (int i = 0; i < Capacity; i++)
                 if (players[i] != null) WritePose(ref writer, i, players[i]);
@@ -363,13 +390,19 @@ namespace Soul
             if (data.Length == 0) return;
             byte kind = data.ReadByte();
             if (kind == Refused) { Stop("コード相違、満員、試合中のいずれかです"); return; }
+            if (kind == Voice && Ready && !Reconnecting) { ReceiveTeam(kind, -1, ref data, now); return; }
             if (kind != Roster || data.Length < HeaderBytes) return;
             uint next = data.ReadUInt();
             int self = data.ReadByte(), count = data.ReadByte();
-            if (next <= received || count < 2 || count > Capacity || self == 0 || self >= Capacity ||
+            bool dedicated = (count & 128) != 0;
+            count &= 127;
+            if (next <= received || count < 1 || count > Capacity || (!dedicated && self == 0) || self >= Capacity ||
                 (Ready && self != Self) || data.Length != HeaderBytes + count * PoseBytes) return;
+            Dedicated = dedicated;
             if (!Ready) { Self = self; Enter(); }
+            var previous = match;
             if (!ReadMatch(ref data, ref match, self)) { Stop("試合情報が不正です"); return; }
+            if (previous != match || local.Match != null && match?.Finished == true) ResetTeam();
             var live = match?.Finished == true ? null : match;
             int seen = 0;
             for (int i = 0; i < count; i++)
@@ -393,11 +426,18 @@ namespace Soul
                 }
                 if (live != null && live.Team(slot) < 0) { Stop("参加情報が不正です"); return; }
                 if (players[slot].Match != live) players[slot].SetMatch(live, slot);
-                if (!ReadPose(ref data, players[slot], slot == Self)) { Stop("同期データが不正です"); return; }
+                if (!ReadPose(ref data, players[slot], slot == Self && !Reconnecting)) { Stop("同期データが不正です"); return; }
             }
-            if ((seen & 1) == 0 || (seen & (1 << Self)) == 0) { Stop("参加情報を確認できません"); return; }
+            if ((!Dedicated && (seen & 1) == 0) || (seen & (1 << Self)) == 0) { Stop("参加情報を確認できません"); return; }
             for (int i = 0; i < Capacity; i++) if ((seen & (1 << i)) == 0) players[i] = null;
             foreach (var player in players) player?.SyncWalls();
+            if (Reconnecting)
+            {
+                Reconnecting = false;
+                Recoveries++;
+                Status = "再接続しました";
+                local.Keyboard.Clear();
+            }
             Count = count;
             received = next;
             lastRoster = now;

@@ -5,5 +5,7 @@
     "relayConnectSeconds": 35,
     "handshakeSeconds": 4,
     "rosterTimeoutSeconds": 8,
-    "inputTimeoutSeconds": 0.4
+    "inputTimeoutSeconds": 0.4,
+    "reconnectSeconds": 30,
+    "resultsSeconds": 15
 }

@@ -9,6 +9,7 @@ namespace Soul
     {
         const string SaveKey = "controls.v1";
         internal static byte LaunchProfile;
+        internal static ushort? LocalPortOverride;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void NewLaunch() => LaunchProfile = 0;
@@ -26,6 +27,7 @@ namespace Soul
         ScopeLens lens;
         CourseHud hud;
         EnergyView energy;
+        TeamAudio teamAudio;
         float clock;
         bool ignoreDelta;
         bool preview = false;
@@ -33,11 +35,14 @@ namespace Soul
         void Awake()
         {
             var tune = new Tuning(Resources.Load<TextAsset>("Movement").text, Resources.Load<TextAsset>("Abilities").text);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (CityServer.Launch(this,tune)) return;
+#endif
             Game = new Trial(tune, Controls.Parse(PlayerPrefs.GetString(SaveKey, "")), code: LaunchProfile);
             Game.Equip(PlayerPrefs.GetInt(CourseHud.EquipmentKey, Loadout.Initial));
             if (LaunchProfile == 0) Game.Pause(true);
             background = Application.runInBackground;
-            Room = new RoomSession(Game);
+            Room = new RoomSession(Game, LocalPortOverride);
             parts = new Parts();
             Harbor.Build(parts, transform);
             runner = new Runner(parts, transform);
@@ -45,12 +50,13 @@ namespace Soul
             energy = new EnergyView(transform, View, tune.Abilities);
             hud = new CourseHud(Game, Room, View);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            preview = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
+            bool teamPreview = Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-teamPreview") >= 0;
+            preview = teamPreview || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
 #endif
             RefreshView();
             Capture();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            if (preview) StartCoroutine(PreviewAbilities());
+            if (preview) StartCoroutine(teamPreview ? PreviewTeam() : PreviewAbilities());
 #endif
         }
 
@@ -80,6 +86,50 @@ namespace Soul
                 RenderTexture.ReleaseTemporary(rt);
                 Destroy(pixels);
             }
+        }
+
+        System.Collections.IEnumerator PreviewTeam()
+        {
+            string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../.."));
+            Application.runInBackground = background = true;
+            BeginCourse(2);
+            Room.Open(true,false);
+            var peers = new RoomSession[4];
+            try
+            {
+                double until = Time.realtimeSinceStartupAsDouble + 25;
+                for (int i = 0; i < peers.Length; i++)
+                {
+                    peers[i] = new RoomSession(new Trial(Game.Tune,new Controls(),code:3));
+                    peers[i].Open(false,false,Room.Code);
+                }
+                while (Room.Count < 5 && Time.realtimeSinceStartupAsDouble < until)
+                {
+                    foreach (var peer in peers) peer.Update(.016);
+                    yield return null;
+                }
+                if (Room.Count != 5) { Application.Quit(1); yield break; }
+                Room.StartMatch();
+                yield return null;
+                yield return null;
+                Room.Match.Contact(Room.Player(1),Game,1000,Module.Drive);
+                var tower = System.Array.Find(District.Buildings, b => b.Floors == 6);
+                Room.Player(2).Player.ApplyPose(new V(tower.X-5.5,tower.Roof,tower.Z+5.8),default,0,true,false,false);
+                Room.Player(2).Player.Aim(-.58,.29);
+                Game.Player.Aim(-.58,.34);
+                RefreshView();
+                energy.Draw(Game,clock);
+                DrawPreview(System.IO.Path.Combine(path,"spectator.png"));
+                Game.Pause(true);
+                hud.OpenVoice();
+                DrawPreview(System.IO.Path.Combine(path,"team-voice.png"));
+            }
+            finally
+            {
+                foreach (var peer in peers) peer?.Dispose();
+                Room.Stop();
+            }
+            Application.Quit();
         }
 
         System.Collections.IEnumerator PreviewAbilities()
@@ -152,6 +202,11 @@ namespace Soul
             View = new GameObject("Shoulder camera").AddComponent<Camera>();
             View.transform.SetParent(transform, false);
             View.tag = "MainCamera";
+            if (!Application.isBatchMode)
+            {
+                View.gameObject.AddComponent<AudioListener>();
+                teamAudio = new TeamAudio(View.gameObject, Room);
+            }
             lens = View.gameObject.AddComponent<ScopeLens>();
             View.fieldOfView = (float)Game.Tune.FieldOfView;
             View.nearClipPlane = .04f;
@@ -191,8 +246,21 @@ namespace Soul
                 runner.Pose(m, clock, View.transform.position);
                 return;
             }
-            View.transform.SetPositionAndRotation(Parts.Point(Game.ViewOrigin),
-                Quaternion.LookRotation(Parts.Point(m.Sight)));
+            Trial target = Room.Spectate();
+            View.cullingMask = Game.Match != null && Game.Body.Out && target == null ? 0 : ~0;
+            if (target == null)
+                View.transform.SetPositionAndRotation(Parts.Point(Game.ViewOrigin),
+                    Quaternion.LookRotation(Parts.Point(m.Sight)));
+            else
+            {
+                V eye = target.Player.Eye;
+                V offset = m.Sight * -Game.Tune.CameraDistance;
+                double fraction = 1;
+                foreach (var b in target.Player.Solids)
+                    fraction = System.Math.Min(fraction,b.CameraFraction(eye,offset));
+                View.transform.SetPositionAndRotation(Parts.Point(eye + offset*fraction),
+                    Quaternion.LookRotation(Parts.Point(m.Sight)));
+            }
             if (Game.Body.Out || Game.InScope) runner.Hide();
             else runner.Pose(m, clock, View.transform.position);
             for (int id = 0; id < guests.Length; id++)
@@ -284,6 +352,10 @@ namespace Soul
             }
             else if (key == Game.Bindings[Command.Menu])
                 Game.Pause(!Game.Paused);
+            else if (!Game.Paused && Game.Body.Out && Game.Match != null)
+            {
+                if (key == "Mouse1" || key == "Mouse2") Room.Spectate(key == "Mouse1" ? 1 : -1);
+            }
             else if (!Game.Paused)
                 Game.Keyboard.Press(key, Game.Bindings);
             if (wasPaused != Game.Paused)
@@ -334,7 +406,7 @@ namespace Soul
                 ReadButton(mouse.middleButton, "Mouse3");
                 ReadButton(mouse.backButton, "Mouse4");
                 ReadButton(mouse.forwardButton, "Mouse5");
-                if (!Game.Paused && !Game.Body.Out && !ignoreDelta)
+                if (!Game.Paused && (!Game.Body.Out || Room.Watching >= 0) && !ignoreDelta)
                 {
                     Vector2 delta = mouse.delta.ReadValue();
                     double ratio = Game.InScope ? 1 / Game.Tune.ScopeZoom : 1;
@@ -346,6 +418,7 @@ namespace Soul
                 Application.runInBackground = background || Room.Active;
             if (Room.Active) Room.Update(Time.unscaledDeltaTime);
             else if (!Game.Paused) Game.Advance(Time.deltaTime);
+            teamAudio?.Update(Game.Paused);
             bool results = Room.Match?.Finished == true;
             if (lastMatch != Room.Match || showingResults != results)
             {
@@ -384,6 +457,7 @@ namespace Soul
 
         void OnDestroy()
         {
+            teamAudio?.Dispose();
             Room?.Dispose();
             energy?.Dispose();
             Application.runInBackground = background;

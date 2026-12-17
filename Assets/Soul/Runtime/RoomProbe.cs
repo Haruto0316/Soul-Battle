@@ -31,7 +31,7 @@ namespace Soul
             bool advertised = false, moving = false, verified = false;
             bool full = Array.IndexOf(Environment.GetCommandLineArgs(), "-fullMatch") >= 0;
             double deadline = Time.realtimeSinceStartupAsDouble + (full ? 400 : 85);
-            bool synced = false, result = false;
+            bool synced = false, result = false, interrupted = false;
             double completeAt = 0;
             network.Open(host, relay, code, host ? "probe-host" : "probe-client");
             while (network.Active && Time.realtimeSinceStartupAsDouble < deadline)
@@ -65,6 +65,7 @@ namespace Soul
                 if (verified && host && network.Match == null && now - completeAt > 1.5)
                 {
                     network.StartMatch();
+                    network.Match.Contact(trial,network.Player(1),8,Module.Drive);
                     network.Match.Break(0);
                     network.Match.Break(District.Panels.Length - 1);
                     completeAt = now;
@@ -74,14 +75,20 @@ namespace Soul
                 if (!match.Finished && trial.Match == match && match.Removed(0) && match.Removed(District.Panels.Length - 1) &&
                     (network.Player(0).Player.Position - network.Player(1).Player.Position).Length > 1)
                     synced = true;
-                if (host && !full && !match.Finished && now - completeAt > 2)
+                if (!host && synced && !interrupted && !match.Finished)
+                {
+                    interrupted = true;
+                    network.ConnectionLost(now);
+                }
+                if (host && !full && network.Recoveries == 1 && !match.Finished && network.Player(1) != null &&
+                    network.Player(1).Body.Remaining < network.Player(1).Profile.Maximum && now - completeAt > 5)
                     match.Contact(trial, network.Player(1), 1000, Module.Drive);
-                if (!result && verified && synced && match.Finished && trial.Match == null &&
+                if (!result && verified && synced && network.Recoveries == 1 && match.Finished && trial.Match == null &&
                     trial.Body.Remaining == trial.Profile.Maximum &&
                     (full ? match.Remaining == 0 && match.Score(0) == 2 && match.Score(1) == 2 :
                         match.Remaining > 0 && match.Score(0) == 3 && match.Score(1) == 0))
                 {
-                    Debug.Log($"ROOM_CITY ticks={match.Remaining} points={match.Score(0)}/{match.Score(1)}");
+                    Debug.Log($"ROOM_CITY reconnect={network.Recoveries} ticks={match.Remaining} points={match.Score(0)}/{match.Score(1)}");
                     completeAt = now;
                     result = true;
                 }

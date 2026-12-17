@@ -13,6 +13,7 @@ namespace Soul
         public void MatchChanged()
         {
             CancelBinding();
+            voicePanel = false;
             rooms = Inspecting = Equipping = false;
         }
 
@@ -54,13 +55,14 @@ namespace Soul
                     Text(875, y, 126, 56, $"{match.Score(i)} pt", 22, Colors[i], TextAnchor.MiddleRight);
                     y += 63;
                 }
-            if (!room.Host) Text(256, 504, 768, 34, "ホストが結果を閉じると全員でコースに戻ります。", 15, Muted, TextAnchor.MiddleCenter);
+            if (!room.Host) Text(256, 504, 768, 34, room.Dedicated ? "このまま待つと次の試合に参加します。" : "ホストが結果を閉じると全員でコースに戻ります。", 15, Muted, TextAnchor.MiddleCenter);
             Button(DoneButton, room.Host ? "練習コースへ戻る" : "ルームを退出する", true, 18);
         }
 
         void CityOverlay()
         {
             CityMatch match = trial.Match;
+            if (trial.Body.Out && room.Watching < 0) Shade(1);
             int side = match.Team(trial.Seat);
             int seconds = (match.Remaining + 119)/120;
             RectFill(526, 26, 228, 58, Ink, .95f);
@@ -91,7 +93,32 @@ namespace Soul
                 RectFill(x-40,y-14,80,28,Ink,.93f);
                 Text(x-40,y-14,80,28,$"{Squads[side]}   P{i+1:00}",14,Mint,TextAnchor.MiddleCenter);
             }
-            SoulOverlay();
+            if (room.VoiceStatus != "")
+            {
+                RectFill(300,414,680,36,Ink,.94f);
+                Text(300,414,680,36,room.VoiceStatus,15,Orange,TextAnchor.MiddleCenter);
+            }
+            if (room.Reconnecting)
+            {
+                RectFill(440,110,400,45,Ink,.95f);
+                Text(440,110,400,45,"試合に再接続しています…",18,Orange,TextAnchor.MiddleCenter);
+            }
+            if (!room.Solo)
+            {
+                RectFill(32,464,226,35,Ink,.93f);
+                string mic = !room.HasTeammate ? "送信停止" : room.MicrophoneMode == RoomSession.Mic.Open ? "マイク ON" :
+                    room.MicrophoneMode == RoomSession.Mic.Push ? "V を長押し" : "マイク OFF";
+                Text(48,464,204,35,"チーム VC    /    " + mic,14,room.MicrophoneMode == RoomSession.Mic.Open ? Orange : Mint);
+            }
+            if (trial.Body.Out)
+            {
+                RectFill(392,504,496,86,Ink,.94f);
+                string label = room.Watching < 0 ? "観戦できる味方がいません" : $"味方を観戦中    /    P{room.Watching+1:00}";
+                Text(392,510,496,36,label,21,Mint,TextAnchor.MiddleCenter);
+                Text(392,546,496,33,room.Watching < 0 ? "試合終了を待っています" :
+                    "左クリック   次へ      右クリック   前へ      マウス   視点",15,Paper,TextAnchor.MiddleCenter);
+            }
+            else SoulOverlay();
             if (trial.InScope) { ScopeStatus(); return; }
             if (!trial.Body.Out)
             {
