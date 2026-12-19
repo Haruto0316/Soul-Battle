@@ -148,6 +148,7 @@ namespace Soul
             hand.Last = def.Id;
             hand.Power = power;
             hand.Serial++;
+            hand.Hit = ImpactKind.None;
             if (def.Effect > 0) Pulse(hand, def);
         }
 
@@ -230,34 +231,51 @@ namespace Soul
                 hand.Distance = Math.Max(0, distance);
                 if (target != null)
                 {
-                    city.Contact(owner, target, value, module);
+                    if (!city.Contact(owner, target, value, module)) return;
+                    hand.Hit = (ImpactKind)(owner.Impact & 7);
+                    // A wide swing may land well away from the crosshair. Anchor it to the target.
+                    V feet = target.Player.Position;
+                    double y = Math.Max(.1,Math.Min(target.Player.Height-.1,origin.Y + forward.Y*distance - feet.Y));
+                    V center = feet + V.Up*y;
+                    double radius = hand.Hit == ImpactKind.Guard ? 1.02 : Motor.Radius;
+                    hand.HitPoint = center + (origin-center).Unit * radius;
                 }
-                else if (obstacle != null) { obstacle.Absorb(value); owner.Mark(ImpactKind.Guard); }
-                else if (city.Break(panel)) owner.Mark(ImpactKind.Structure);
+                else if (obstacle != null || city.Break(panel))
+                {
+                    if (obstacle != null) obstacle.Absorb(value);
+                    Mark(hand,obstacle != null ? ImpactKind.Guard : ImpactKind.Structure,origin + forward*distance);
+                }
                 return;
             }
-            bool hit = false;
+            V? hit = null;
             foreach (V beacon in Beacons)
             {
                 V delta = beacon - origin;
                 double along = delta.Dot(forward);
                 if (along < near - .2 || along > distance || (delta - forward * along).Length > .52 + width) continue;
                 distance = along;
-                hit = true;
+                hit = beacon;
             }
             hand.Distance = distance;
-            if (hit)
+            if (hit.HasValue)
             {
                 Score = Math.Min(65535, Score + value);
                 Hits = (Hits + 1) % 3;
-                owner.Mark(ImpactKind.Beacon);
+                Mark(hand,ImpactKind.Beacon,hit.Value);
                 if (Hits == 0) Feedback(12);
             }
             else if (obstacle != null)
             {
                 obstacle.Absorb(value);
-                owner.Mark(ImpactKind.Guard);
+                Mark(hand,ImpactKind.Guard,origin + forward*distance);
             }
+        }
+
+        void Mark(HandState hand, ImpactKind kind, V point)
+        {
+            hand.Hit = kind;
+            hand.HitPoint = point;
+            owner.Mark(kind);
         }
 
         // Every third contact returns a training pulse to the participant who triggered it.

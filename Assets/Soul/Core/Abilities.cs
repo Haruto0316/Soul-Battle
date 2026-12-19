@@ -175,6 +175,9 @@ namespace Soul
         public Ability Last;
         public int Power;
         public double Distance;
+        // Local visual feedback for this cast. Never inferred from beam length.
+        public ImpactKind Hit;
+        public V HitPoint;
         public Block Barrier;
 
         public void Cancel() { Repeating = false; }

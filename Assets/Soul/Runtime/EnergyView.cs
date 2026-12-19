@@ -79,14 +79,14 @@ namespace Soul
             Face(a-s, b-s, b+s, a+s, color, alpha);
         }
 
-        void Ring(Vector3 p, Vector3 u, Vector3 v, float width, int color, float from = 0, float arc = 360, int steps = 28)
+        void Ring(Vector3 p, Vector3 u, Vector3 v, float width, int color, float from = 0, float arc = 360, int steps = 28, byte alpha = 245)
         {
             Vector3 last = default;
             for (int i = 0; i <= steps; i++)
             {
                 float angle = (from + i * arc / steps) * Mathf.Deg2Rad;
                 Vector3 next = p + u * Mathf.Cos(angle) + v * Mathf.Sin(angle);
-                if (i > 0) Line(last, next, width, color);
+                if (i > 0) Line(last, next, width, color,alpha);
                 last = next;
             }
         }
@@ -122,7 +122,41 @@ namespace Soul
             }
         }
 
-        public void Draw(Trial local, float time)
+        // Keep the flash at the struck surface as the player turns. Scale within a
+        // narrow visual angle so distant hits remain legible and scoped hits stay small.
+        const float HitSeconds = .30f;
+        void HitBurst(HandState hand, float age)
+        {
+            if (hand.Hit == ImpactKind.None || age >= HitSeconds) return;
+            Vector3 p = Point(hand.HitPoint);
+            var view = camera.transform;
+            float depth = Vector3.Dot(p-view.position,view.forward);
+            if (depth <= camera.nearClipPlane) return;
+            int color = CourseHud.ImpactColor(hand.Hit);
+            bool kill = hand.Hit == ImpactKind.Elimination;
+            float t = age/HitSeconds, fade = 1-t*t;
+            float size = depth*Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
+            float scale = Mathf.Clamp(.82f,size*.13f,size*.22f) * (kill ? 1.3f : 1);
+            Vector3 x = view.right*scale, y = view.up*scale;
+            // Start outside the crosshair even on the first rendered frame.
+            float radius = .50f + .60f*t*(2-t);
+            int sides = hand.Hit == ImpactKind.Guard ? 6 : 32;
+            Ring(p, x*radius, y*radius, scale*.054f*fade, Ink, steps:sides, alpha:(byte)(245*fade));
+            Ring(p, x*radius, y*radius, scale*.031f*fade, color, steps:sides, alpha:(byte)(245*fade));
+            int count = kill ? 16 : 10;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (i*360f/count + hand.Serial*31 + i%3*5)*Mathf.Deg2Rad;
+                Vector3 dir = x*Mathf.Cos(angle) + y*Mathf.Sin(angle);
+                float r = radius*(1.28f + i%3*.3f);
+                Vector3 tip = p + dir*r - y*(t*t*.33f);
+                Vector3 tail = tip - dir*((.28f + .13f*(i%2))*fade);
+                Line(tail,tip,scale*.087f*fade,Ink,(byte)(190*fade));
+                Line(tail,tip,scale*.052f*fade,color,(byte)(255*fade));
+            }
+        }
+
+        public void Draw(Trial local, float time, bool practice = false)
         {
             vertices.Clear(); colors.Clear(); indices.Clear();
             if (local.Profile.Code != 0)
@@ -133,7 +167,7 @@ namespace Soul
                 {
                     var t = local.Field[i];
                     if (t == null || t.Body.Out) continue;
-                    for (int h = 0; h < 2; h++) DrawHand(t, h, flashes[2*i+h], time, t == local);
+                    for (int h = 0; h < 2; h++) DrawHand(t, h, flashes[2*i+h], time, t == local, practice && t == local);
                 }
             }
             mesh.Clear();
@@ -142,7 +176,7 @@ namespace Soul
             mesh.SetTriangles(indices, 0);
         }
 
-        void DrawHand(Trial t, int index, Flash flash, float time, bool own)
+        void DrawHand(Trial t, int index, Flash flash, float time, bool own, bool training)
         {
             int side = 2*index - 1;
             var h = t.Powers.Hands[index];
@@ -179,6 +213,7 @@ namespace Soul
                 flash.Axis = right;
                 if (sound != null) sound.PlayOneShot(tones[(int)h.Last], own ? .14f : .03f);
             }
+            if (training) HitBurst(h,time-flash.Start);
             float u = (time - flash.Start) / (float)def.Duration;
             if (u >= 1 || def.Durability > 0 || flash.Start < 0) return;
             int color = def.Color;
@@ -206,6 +241,7 @@ namespace Soul
                     Line(a, end, width*3, color, 90);
                     Line(a, end, width, Snow);
                 }
+                if (training) return;
                 float size = (.1f + u*.45f)*h.Power;
                 Ring(end, axisX*size, Vector3.up*size, .08f*fade, color, time*80, 360, 8);
             }

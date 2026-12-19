@@ -211,6 +211,8 @@ static class Checks
             t.Body.Remaining == 1000 && t.Powers.Score == 0, "selection has no activation");
         Tap(t, "Mouse1", "Mouse2");
         Check(t.Powers.Score == 30 && t.Body.Remaining == 993, "two short taps in one frame");
+        Check(t.Powers.Hands[0].Hit == ImpactKind.Beacon && t.Powers.Hands[1].Hit == ImpactKind.Beacon &&
+            (t.Powers.Hands[0].HitPoint - AbilityRun.Beacons[0]).Length == 0, "both hands record beacon contact independently");
         WaitFor(t, .7);
         Hold(t, "Mouse2", 120);
         Check(t.Body.Remaining == 983 && t.Powers.Score == 42 && t.Body.Integrity(Module.Drive) == 28,
@@ -378,11 +380,13 @@ static class Checks
         t.Player.Aim(-.11, .17);
         Tap(t, "D3", "Mouse1");
         Check(t.Powers.Score == 34, "shoulder view origin");
+        Check(t.Powers.Hands[0].Hit == ImpactKind.Beacon, "shoulder shot has a world effect");
         WaitFor(t, 1.1);
         t.Keyboard.Press("Mouse2", t.Bindings);
         Tap(t, "Mouse1");
         Check(t.InScope && (t.ViewOrigin - t.Player.Eye).Length == 0 && t.Powers.Score == 34,
             "scope hit test starts at eye without shoulder offset");
+        Check(t.Powers.Hands[0].Hit == ImpactKind.None, "scope miss clears the previous effect");
     }
 
     static Trial[] CityPlayers(int count)
@@ -503,9 +507,13 @@ static class Checks
         Tap(p[0],"Mouse2");
         Check((p[0].Impact & 7) == (byte)ImpactKind.Structure && p[0].Powers.Notice == 0, "structure marker without banner");
         Check(round.Removed(1) && p[1].Body.Remaining == 1000, "first contact removes blocking panel only");
+        Check(p[0].Powers.Hands[1].Hit == ImpactKind.Structure && p[0].Powers.Hands[1].HitPoint.Z < -61,
+            "building hit stays in front of the target");
         WaitFor(p[0], .7);
         Tap(p[0],"Mouse2");
         Check(p[1].Body.Remaining < 1000 && (p[0].Impact & 7) == (byte)ImpactKind.Body && p[0].Powers.Notice == 0, "action travels through the new opening");
+        Check(p[0].Powers.Hands[1].Hit == ImpactKind.Body && p[0].Powers.Hands[1].HitPoint.Z > -61,
+            "second shot flashes on the opponent");
         p[1].Player.ApplyPose(new V(-53,District.Storey,-55), default(V), 0, true, false, false);
         p[1].Player.Aim(0, 1.25);
         Tap(p[1],"Mouse2");

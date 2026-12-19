@@ -220,13 +220,21 @@ namespace Soul
             RefreshView();
             energy.Draw(Game, clock);
             DrawPreview(System.IO.Path.Combine(path, "city-roof.png"));
-            Room.Match.Contact(Game,Room.Player(1),8,Module.Drive);
-            hud.TickImpact(0);
-            DrawPreview(System.IO.Path.Combine(path,"hit.png"));
+
             View.transform.position = new Vector3(33,73,-89);
             View.transform.LookAt(new Vector3(0,4,-8));
             DrawPreview(System.IO.Path.Combine(path, "city-aerial.png"), false);
-            RefreshView();
+            yield return null;
+            // Fire down the open road at a practice NPC with the default right-hand orb.
+            Game.Player.ApplyPose(new V(-.62,0,-6), default, 0, true, false, false);
+            Room.Player(1).Player.ApplyPose(new V(0,0,2), default, 0, true, false, false);
+            Game.Player.Aim(0,.075);
+            Game.Keyboard.Press("Mouse2",Game.Bindings);
+            yield return null;
+            Game.Keyboard.Release("Mouse2");
+            yield return new WaitForSecondsRealtime(.08f);
+            energy.Draw(Game, clock, true);
+            DrawPreview(System.IO.Path.Combine(path,"hit.png"));
             for (int i = 1; i < 4; i += 2)
                 Room.Match.Contact(Game, Room.Player(i), 1000, Module.Drive);
             yield return new WaitForSecondsRealtime(.2f);
@@ -487,7 +495,7 @@ namespace Soul
 
         void LateUpdate()
         {
-            energy.Draw(Game, clock);
+            energy.Draw(Game, clock, !Room.Active || Room.Solo);
         }
 
         void OnGUI()

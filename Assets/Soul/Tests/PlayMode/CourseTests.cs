@@ -376,6 +376,51 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator PracticeHitsCreateShortLivedBurstsAtTheTarget()
+        {
+            var game = course.Game;
+            game.Equip(Loadout.Initial);
+            yield return null;
+            var mesh = course.transform.Find("Soul energy").GetComponent<MeshFilter>().sharedMesh;
+            int idle = mesh.vertexCount;
+            var orb = new InputFrame { Actions = 32 };
+            game.Advance(Motor.Step,orb);
+            var hand = game.Powers.Hands[1];
+            Assert.AreEqual(ImpactKind.Beacon,hand.Hit);
+            Assert.AreEqual(AbilityRun.Beacons[0],hand.HitPoint);
+            yield return null;
+            int lit = mesh.vertexCount;
+            Assert.Greater(lit,idle);
+            yield return new WaitForSecondsRealtime(.75f);
+            yield return null;
+            Assert.AreEqual(idle,mesh.vertexCount);
+
+            game.Player.Aim(0,-.65);
+            game.Advance(Motor.Step,orb);
+            Assert.AreEqual(ImpactKind.None,hand.Hit);
+            yield return null;
+            Assert.Less(mesh.vertexCount,lit);
+
+            course.Room.PracticeCity();
+            game.Player.ApplyPose(new V(-.62,0,-6),default,0,true,false,false);
+            var npc = course.Room.Player(1);
+            npc.Player.ApplyPose(new V(0,0,2),default,0,true,false,false);
+            game.Player.Aim(0,.075);
+            game.Advance(Motor.Step,orb);
+            hand = game.Powers.Hands[1];
+            Assert.AreEqual(ImpactKind.Body,hand.Hit);
+            Assert.Less((hand.HitPoint - new V(0,1,2)).Length,.4);
+            Assert.Zero(npc.Impact);
+            V contact = hand.HitPoint;
+            game.Player.Aim(.4,0);
+            yield return null;
+            Assert.AreEqual(contact,hand.HitPoint);
+            Assert.GreaterOrEqual(mesh.vertexCount,lit-idle);
+            course.Room.Stop();
+            Assert.AreEqual(ImpactKind.None,game.Powers.Hands[1].Hit);
+        }
+
+        [UnityTest]
         public IEnumerator PracticeCityMenuDestructionAndResults()
         {
             var keys = InputSystem.AddDevice<Keyboard>();

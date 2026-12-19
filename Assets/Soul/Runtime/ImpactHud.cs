@@ -17,6 +17,10 @@ namespace Soul
             timeLeft = seenImpact == 0 || room.Reconnecting ? 0 : Duration;
         }
 
+        internal static int ImpactColor(ImpactKind kind) =>
+            kind == ImpactKind.Elimination ? 0xff5145 : kind == ImpactKind.Guard ? 0x54cbff :
+            kind == ImpactKind.Beacon ? Mint : kind == ImpactKind.Structure ? 0xffbf55 : 0xffffff;
+
         void DrawImpact()
         {
             var kind = (ImpactKind)(seenImpact & 7);
@@ -27,8 +31,7 @@ namespace Soul
             float opacity = 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,1,t));
             bool kill = kind == ImpactKind.Elimination;
             bool guard = kind == ImpactKind.Guard;
-            int color = kill ? 0xff5145 : guard ? 0x54cbff : kind == ImpactKind.Beacon ? Mint :
-                kind == ImpactKind.Structure ? 0xffbf55 : 0xffffff;
+            int color = ImpactColor(kind);
             // Keep the centre clear, including at maximum scope zoom.
             for (int i = 0; i < 4; i++)
             {
