@@ -21,6 +21,7 @@ namespace Soul
         {
             UpdateLayout();
             if (!DoneButton.Contains(mouse)) return;
+            if (room.HostingLeague) return;
             if (room.Host) room.ReturnToCourse();
             else room.Stop();
         }
@@ -58,6 +59,11 @@ namespace Soul
             if (room.Ranked && room.Card != null)
                 Text(256,504,768,34,$"{room.Card.summary}    {room.Card.rp} RP    /    個人セット {room.Card.played} / 3 戦    /    まもなく待機室に戻ります",15,Mint,TextAnchor.MiddleCenter);
             else if (!room.Host) Text(256, 504, 768, 34, room.Dedicated ? "このまま待つと次の試合に参加します。" : "ホストが結果を閉じると全員でコースに戻ります。", 15, Muted, TextAnchor.MiddleCenter);
+            if (room.HostingLeague)
+            {
+                Text(348,548,584,58,"募集者はルームを維持したまま自動で戻ります",18,Mint,TextAnchor.MiddleCenter);
+                return;
+            }
             Button(DoneButton, room.Host ? "練習コースへ戻る" : "ルームを退出する", true, 18);
         }
 

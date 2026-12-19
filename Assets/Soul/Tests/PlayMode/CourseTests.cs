@@ -627,6 +627,53 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator HomeAccountCreatesAndReopensWithSameId()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var room = course.Room;
+            var temp = System.IO.Path.Combine(Application.temporaryCachePath,"Account-"+System.Guid.NewGuid().ToString("N"));
+            room.LeagueDirectory = temp;
+            room.KeyPath = System.IO.Path.Combine(temp,"test.key");
+            const string pref = "controls.v1";
+            bool saved = PlayerPrefs.HasKey(pref);
+            string previous = PlayerPrefs.GetString(pref);
+            try
+            {
+                yield return Tap(keyboard,Key.Escape);
+                yield return Click(mouse,290,84);
+                Assert.IsTrue(course.Hud.Home);
+                yield return Click(mouse,436,365);
+                Assert.IsFalse(course.Hud.Home);
+                int id = 0;
+                for (int i=0;i<2;i++)
+                {
+                    yield return Click(mouse,492,232);
+                    double until = Time.realtimeSinceStartupAsDouble+15;
+                    while (room.Active && room.Card == null && Time.realtimeSinceStartupAsDouble<until)
+                        yield return null;
+                    Assert.NotNull(room.Card,room.Status+" "+room.LeagueStatus);
+                    Assert.IsTrue(course.Hud.LeagueOpen && room.Ranked && room.HostingLeague);
+                    Assert.IsTrue(course.Game.Paused);
+                    if (i==0) id = room.Card.id;
+                    Assert.AreEqual(id,room.Card.id);
+                    Assert.IsTrue(System.IO.File.Exists(room.KeyPath));
+                    yield return Click(mouse,1030,600);
+                    Assert.IsFalse(room.Active || room.HostingLeague);
+                }
+            }
+            finally
+            {
+                room.Stop();
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                if (saved) PlayerPrefs.SetString(pref,previous);
+                else PlayerPrefs.DeleteKey(pref);
+                PlayerPrefs.Save();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator JoinFromMenuAndSeeHostLeave()
         {
             using var host = new RoomSession(new Trial(course.Game.Tune, new Controls(), code: 3), CourseGame.LocalPortOverride);

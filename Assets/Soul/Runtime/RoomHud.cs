@@ -6,7 +6,25 @@ namespace Soul
     {
         readonly RoomSession room;
         readonly Camera view;
-        bool rooms, relay;
+        bool rooms, relay, rankMenu;
+        static readonly Rect RankTab = new(728,118,232,47);
+        static readonly Rect LocalAccount = new(320,202,310,57), Recruit = new(648,202,312,57);
+        static readonly Rect PasteCode = new(624,411,101,57);
+
+        internal void OpenRankMenu()
+        {
+            if (room.Active) return;
+            rooms = rankMenu = true;
+            entered = "";
+            room.Stop();
+        }
+
+        void JoinCode()
+        {
+            if (rankMenu) room.JoinLeague(entered);
+            else room.Open(false,relay,entered);
+        }
+
         string entered = "";
         static readonly Rect LocalTab = new(320, 194, 312, 54);
         static readonly Rect RelayTab = new(648, 194, 312, 54);
@@ -22,7 +40,7 @@ namespace Soul
             LeagueOpen = false;
             Inspecting = false;
             Equipping = false;
-            rooms = !room.Ready && trial.Paused && room.Status != "";
+            rooms = !room.Ready && trial.Paused && (room.Status != "" || rooms && rankMenu);
             entered = "";
         }
 
@@ -39,7 +57,7 @@ namespace Soul
             else if (!room.Active)
             {
                 if (key == "Back" && entered.Length > 0) entered = entered.Substring(0, entered.Length - 1);
-                else if (key == "Enter") room.Open(false, relay, entered);
+                else if (key == "Enter") JoinCode();
                 else if (entered.Length < 12)
                 {
                     if (key.Length == 1 && key[0] >= 'A' && key[0] <= 'Z') entered += key;
@@ -52,7 +70,7 @@ namespace Soul
         void GoBack()
         {
             if (room.Active && !room.Ready) room.Stop();
-            rooms = false;
+            rooms = rankMenu = false;
         }
 
         void ClickRoom()
@@ -63,6 +81,24 @@ namespace Soul
                 if (StartCity.Contains(mouse) && room.Ready && room.Host && room.Match == null) room.StartMatch();
                 else if (Leave.Contains(mouse)) { room.Stop(); rooms = false; }
             }
+            else if (RankTab.Contains(mouse))
+            {
+                rankMenu = !rankMenu;
+                entered = "";
+                room.Stop();
+            }
+            else if (Join.Contains(mouse)) JoinCode();
+            else if (PasteCode.Contains(mouse))
+            {
+                string pasted = GUIUtility.systemCopyBuffer.Trim().ToUpperInvariant();
+                if (RoomWire.ValidCode(pasted)) entered = pasted;
+                else room.Stop("参加コードは半角英数字で 4 ～ 12 文字です");
+            }
+            else if (rankMenu)
+            {
+                if (LocalAccount.Contains(mouse)) room.HostLeague(false);
+                else if (Recruit.Contains(mouse)) room.HostLeague(true);
+            }
             else if (LocalTab.Contains(mouse) || RelayTab.Contains(mouse))
             {
                 relay = RelayTab.Contains(mouse);
@@ -70,7 +106,6 @@ namespace Soul
                 room.Stop();
             }
             else if (Create.Contains(mouse)) room.Open(true, relay);
-            else if (Join.Contains(mouse)) room.Open(false, relay, entered);
         }
 
         void RoomPanel()
@@ -78,18 +113,30 @@ namespace Soul
             RectFill(-left / scale, -top / scale, Screen.width / scale, Screen.height / scale, 0x061120, .74f);
             RectFill(278, 94, 724, 524, Ink, .98f);
             RectFill(278, 94, 724, 5, Mint);
-            Text(320, 118, 540, 51, "マルチプレイ", 29);
-            Text(748, 124, 212, 40, "BAY  07   /   ROOM", 14, Mint, TextAnchor.MiddleRight);
+            Text(320,118,400,51,rankMenu ? "ランク戦・アカウント" : "マルチプレイ",29);
             if (!room.Active)
             {
-                Button(LocalTab, "ローカル  /  同じ PC", !relay, 18);
-                Button(RelayTab, "Relay  /  インターネット", relay, 18);
-                Text(320, 251, 640, 44, relay ? "Unity の匿名認証と Relay を使って接続します。" :
-                    "同じ PC でゲームをもう一つ起動して参加できます。", 16, Muted);
-                Button(Create, "ルームを作成", false, 19);
-                Text(320, 367, 610, 38, "参加コードをキーボードで入力   /   半角英数字", 15, Mint);
-                RectFill(320, 411, 405, 57, Panel);
-                Text(338, 410, 368, 57, entered + "_", 24);
+                Button(RankTab,rankMenu ? "カスタム戦へ" : "ランク戦・アカウント",false,16);
+                if (rankMenu)
+                {
+                    Button(LocalAccount,"アカウント作成・確認",false,18);
+                    Button(Recruit,"オンラインで募集",true,19);
+                    Text(320,268,656,32,"この PC の鍵で初回登録します。名前・戦績・所属は募集元ごとに保存されます。",15,Muted);
+                    Text(320,303,656,32,"募集者は参加コードを共有してください。12 人が準備すると自動で開始します。",15,Muted);
+                    Text(320,335,656,29,"募集者が退出するとルームは終了します。",15,Orange);
+                }
+                else
+                {
+                    Button(LocalTab, "ローカル  /  同じ PC", !relay, 18);
+                    Button(RelayTab, "Relay  /  インターネット", relay, 18);
+                    Text(320, 251, 640, 44, relay ? "Unity の匿名認証と Relay を使って接続します。" :
+                        "同じ PC でゲームをもう一つ起動して参加できます。", 16, Muted);
+                    Button(Create, "ルームを作成", false, 19);
+                }
+                Text(320,367,610,38,rankMenu ? "オンラインのランク戦に参加   /   Relay 参加コード" : "参加コードをキーボードで入力   /   半角英数字",15,Mint);
+                RectFill(320,411,295,57,Panel);
+                Text(338,410,270,57,entered + "_",23);
+                Button(PasteCode,"貼付",false,16);
                 Button(Join, "参加する", true, 18);
                 Text(320, 474, 640, 47, room.Status, 16, Orange);
             }
@@ -97,7 +144,7 @@ namespace Soul
             {
                 string side = room.Dedicated ? "DEDICATED" : room.Host ? "HOST" : "GUEST";
                 Text(320, 190, 640, 42, (room.Relay ? "RELAY" : "LOCAL") + "    /    " + side, 19, Mint);
-                Text(320, 242, 640, 82, room.Ready ? room.Code : room.Status, 40);
+                Text(320, 242, 640, 82, room.Ready ? room.Code : room.Status, room.Ready ? 40 : 24);
                 if (room.Ready)
                 {
                     Text(320, 330, 630, 46, $"参加中   {room.Count} / {RoomWire.Capacity} 人     自分   P{room.Self+1:00}", 21);

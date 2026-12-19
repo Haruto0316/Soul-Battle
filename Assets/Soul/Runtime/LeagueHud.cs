@@ -15,6 +15,7 @@ namespace Soul
         static readonly Rect Previous = new(681,246,74,34), NextPage = new(765,246,79,34);
         static readonly Rect Paste = new(406,498,75,43), Rename = new(493,498,112,43);
         static readonly Rect CreateClan = new(615,498,113,43), InviteClan = new(738,498,113,43);
+        static readonly Rect ShareCode = new(467,84,147,40);
         static readonly Rect Access = new(384,412,512,56);
 
         internal void OpenLeague()
@@ -38,7 +39,20 @@ namespace Soul
 
         void ClickLeague()
         {
-            if (LeaveLeague.Contains(mouse)) { LeagueOpen = false; room.Stop(); return; }
+            if (LeaveLeague.Contains(mouse))
+            {
+                if (room.HostingLeague && room.Count > 1 && confirm != "close") { confirm = "close"; return; }
+                LeagueOpen = false;
+                room.Stop();
+                OpenRankMenu();
+                return;
+            }
+            if (ShareCode.Contains(mouse) && room.Relay)
+            {
+                GUIUtility.systemCopyBuffer = room.Code;
+                confirm = "copied";
+                return;
+            }
             if (LeagueBack.Contains(mouse)) { LeagueOpen = false; return; }
             var card = room.Card;
             if (card == null)
@@ -61,8 +75,15 @@ namespace Soul
             {
                 if (LeagueButton(0).Contains(mouse)) room.Request(LeagueOp.Cancel);
             }
+            else if (room.HostingLeague && !room.Relay && LeagueButton(0).Contains(mouse))
+            {
+                room.Stop();
+                LeagueOpen = false;
+                OpenRankMenu();
+                room.HostLeague(true);
+            }
             else if (LeagueButton(0).Contains(mouse)) room.Request(LeagueOp.Personal);
-            else if (LeagueButton(1).Contains(mouse)) room.Request(LeagueOp.Squad);
+            else if (LeagueButton(1).Contains(mouse) && (!room.HostingLeague || room.Relay)) room.Request(LeagueOp.Squad);
             else if (LeagueButton(2).Contains(mouse)) room.Request(LeagueOp.Backup);
             else if (LeagueButton(3).Contains(mouse))
             {
@@ -101,7 +122,8 @@ namespace Soul
             Shade(.83f);
             RectFill(96,66,1088,591,Ink,.98f);
             RectFill(96,66,1088,5,Mint);
-            Text(133,87,470,34,"RANKED    /    TIDE SQUARE",16,Mint);
+            Text(133,87,330,34,room.Relay ? "参加コード    " + room.Code : "この PC    /    アカウント",19,Mint);
+            if (room.Relay) Button(ShareCode,confirm == "copied" ? "コピー済み" : "コードをコピー",false,14);
             Text(133,118,530,45,room.Card == null ? "ランク戦に参加" : $"{room.Card.name}    #{room.Card.id}",27);
             var a = room.Card;
             if (a == null)
@@ -128,8 +150,13 @@ namespace Soul
                 }
                 if (a.queue == 0)
                 {
-                    Button(LeagueButton(0),"個人ランク戦に参加",true,16);
-                    Button(LeagueButton(1),"クラン戦に参加",false,16);
+                    if (room.HostingLeague && !room.Relay)
+                        Button(LeagueButton(0),"オンラインで募集",true,16);
+                    else
+                    {
+                        Button(LeagueButton(0),"個人ランク戦に参加",true,16);
+                        Button(LeagueButton(1),"クラン戦に参加",false,16);
+                    }
                     Button(LeagueButton(2),"装備・外見・設定を保存",false,15);
                     Button(LeagueButton(3),confirm == "restore" ? "もう一度押して復元・退出" : "装備・外見・設定を復元して退出",confirm == "restore",15);
                     if (a.clan != 0 || a.invitation != 0)
@@ -150,9 +177,9 @@ namespace Soul
                     Text(133,501,718,39,"12 人で自動開始します。待機中は装備と所属を変更できません。",16);
                 }
             }
-            Text(133,580,602,42,room.LeagueStatus,15,Mint);
+            Text(133,580,602,42,confirm == "close" ? "募集を終了すると参加者全員が切断されます" : room.LeagueStatus,15,Mint);
             Button(LeagueBack,"設定に戻る",false,16);
-            Button(LeaveLeague,"ルーム退出",false,16);
+            Button(LeaveLeague,confirm == "close" ? "再度押して全員退出" : room.HostingLeague && !room.Relay ? "アカウントを閉じる" : room.HostingLeague ? "解散して退出" : "ルーム退出",confirm=="close",16);
         }
     }
 }

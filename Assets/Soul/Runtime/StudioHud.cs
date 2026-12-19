@@ -19,7 +19,8 @@ namespace Soul
             new[] { "アクア", "アンバー", "メガネ" }, new[] { "ジャケット", "ベスト", "ロングコート" }, null
         };
         static readonly string[] HomeItems = { "練習コース", "市街地で練習", "マルチプレイ", "能力装備", "外見変更", "チュートリアル", "操作設定" };
-        static Rect Mode(int i) => i < 3 ? new Rect(96,198+72*i,480,61) :
+        static readonly Rect RankMode = new(342,342,234,61);
+        static Rect Mode(int i) => i < 3 ? new Rect(96,198+72*i,i==2 ? 234 : 480,61) :
             new Rect(96+(i-3)%2*246,430+(i-3)/2*63,234,51);
         static Rect TurnButton(int i) => new(754+i*130,655,120,43);
         static Rect Arrow(int row,int i) => new(231+304*i,172+65*row,49,47);
@@ -70,6 +71,7 @@ namespace Soul
                     PlayerPrefs.Save();
                 }
                 if (new Rect(342,584,234,47).Contains(mouse)) Quit();
+                if (RankMode.Contains(mouse)) { Home = false; OpenRankMenu(); return; }
                 for (int i=0; i<HomeItems.Length; i++)
                 {
                     if (!Mode(i).Contains(mouse)) continue;
@@ -78,7 +80,7 @@ namespace Soul
                     {
                         case 0: trial.Pause(false); break;
                         case 1: room.PracticeCity(); break;
-                        case 2: rooms = true; break;
+                        case 2: rankMenu = false; rooms = true; break;
                         case 3: OpenEquipment(); break;
                         case 4: OpenLook(); break;
                         case 5: StartGuide(); break;
@@ -134,9 +136,10 @@ namespace Soul
                 Text(95,100,350,62,"ホーム",37);
                 Text(312,107,264,49,$"{trial.Profile.Maximum}   SOUL",24,Mint,TextAnchor.MiddleRight);
                 for (int i=0; i<HomeItems.Length; i++) Button(Mode(i),HomeItems[i],i==1,i<3 ? 20 : 17);
+                Button(RankMode,"ランク戦・アカウント",true,17);
                 Button(new Rect(96,584,229,47),Music ? "BGM    ON" : "BGM    OFF",false,16);
                 Button(new Rect(342,584,234,47),"ゲームを終了",false,16);
-                Text(96,644,506,28,"マルチプレイからカスタム戦・ランク戦に参加できます。",14,Muted);
+                Text(96,644,506,28,"ランク戦は参加コードで集合し、12 人で開始します。",14,Muted);
                 return;
             }
             Text(88,54,488,32,"BAY   07      /      STYLE",16,Mint);

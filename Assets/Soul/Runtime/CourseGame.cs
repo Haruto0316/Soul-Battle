@@ -108,7 +108,7 @@ namespace Soul
             void Shot(string name)
             {
                 RefreshView();
-                energy.Draw(Game,clock,true);
+                energy.Draw(Game,clock);
                 DrawPreview(System.IO.Path.Combine(path,name+".png"));
             }
             Shot("title");
@@ -151,29 +151,81 @@ namespace Soul
             string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../.."));
             Application.runInBackground = background = true;
             BeginCourse(2);
-            var key = System.Threading.Tasks.Task.Run(PlayerKey.Create);
-            while (!key.IsCompleted) yield return null;
-            using var host = new RoomSession(new Trial(Game.Tune,new Controls(),code:3));
-            host.EnableLeague(System.IO.Path.Combine(Application.temporaryCachePath,"Preview-"+System.Guid.NewGuid().ToString("N")));
-            host.Open(true,false,dedicated:true);
-            Room.Open(false,false,host.Code);
-            bool requested = false;
-            double until = Time.realtimeSinceStartupAsDouble + 20;
-            while (Room.Card == null && Time.realtimeSinceStartupAsDouble < until)
+            bool relay = System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-cityRelay") >= 0;
+            string temp = System.IO.Path.Combine(Application.temporaryCachePath,"Preview-"+System.Guid.NewGuid().ToString("N"));
+            Room.LeagueDirectory = temp;
+            Room.KeyPath = System.IO.Path.Combine(temp,"host.key");
+            Game.Pause(true);
+            hud.OpenRankMenu();
+            yield return null;
+            DrawPreview(System.IO.Path.Combine(path,"league-entry.png"));
+            Room.HostLeague(relay);
+            bool full = !relay || System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fullRoster") >= 0;
+            var clients = new RoomSession[full ? RoomWire.Capacity : 2];
+            clients[0] = Room;
+            double until = Time.realtimeSinceStartupAsDouble + 95;
+            bool requested = false, queued = false;
+            int connected = 1;
+            double nextJoin = 0;
+            try
             {
-                host.Update(.016);
-                yield return null;
-                if (Room.Ready && !requested)
+                while (Room.Active && Time.realtimeSinceStartupAsDouble < until)
                 {
-                    DrawPreview(System.IO.Path.Combine(path,"league-login.png"));
-                    Room.Request(LeagueOp.Login,"",key.Result);
-                    requested = true;
+                    yield return null;
+                    if (!Room.Ready) continue;
+                    if (connected < clients.Length && Time.realtimeSinceStartupAsDouble >= nextJoin)
+                    {
+                        if (connected == 1 && !relay) DrawPreview(System.IO.Path.Combine(path,"league-login.png"));
+                        var peer = new RoomSession(new Trial(Game.Tune,new Controls(),code:3));
+                        peer.KeyPath = System.IO.Path.Combine(temp,connected+".key");
+                        clients[connected++] = peer;
+                        if (relay) peer.JoinLeague(Room.Code);
+                        else peer.Open(false,false,Room.Code);
+                        nextJoin = Time.realtimeSinceStartupAsDouble + (relay ? 1.2 : 0);
+                    }
+                    bool ready = connected == clients.Length, signedIn = ready, playing = ready;
+                    for (int i=0; i<connected; i++)
+                    {
+                        var c = clients[i];
+                        if (i>0) c.Update(Time.unscaledDeltaTime);
+                        if (!c.Active) { Debug.LogError("LEAGUE_DISCONNECTED "+c.Status); Application.Quit(1); yield break; }
+                        ready &= c.Ready && c.Ranked;
+                        signedIn &= c.Card != null;
+                        playing &= c.Match != null;
+                    }
+                    if (ready && !requested)
+                    {
+                        for (int i=relay ? 0 : 1; i<clients.Length; i++) clients[i].Request(LeagueOp.Login);
+                        requested = true;
+                    }
+                    if (signedIn && !queued)
+                    {
+                        if (!relay) DrawPreview(System.IO.Path.Combine(path,"league.png"));
+                        foreach (var client in clients) client.Request(LeagueOp.Personal);
+                        queued = true;
+                    }
+                    if (queued && (full ? playing : System.Array.TrueForAll(clients,c => c.Card.waiting == clients.Length && c.Card.queue == 1)))
+                    {
+                        if (playing)
+                        {
+                            int seed = Room.Match.Seed;
+                            if (!System.Array.TrueForAll(clients,c => c.Match.Seed == seed && c.Match.Participants == 4095 && c.Match.Teams == 4))
+                            {
+                                Debug.LogError("LEAGUE_ROSTER_MISMATCH");
+                                Application.Quit(1);
+                                yield break;
+                            }
+                            DrawPreview(System.IO.Path.Combine(path,"league-match.png"));
+                        }
+                        Debug.Log($"LEAGUE_PASS relay={relay} accounts={clients.Length} playing={playing}");
+                        Application.Quit();
+                        yield break;
+                    }
                 }
+                Debug.LogError("LEAGUE_FAIL "+Room.Status+" "+Room.LeagueStatus+" count="+Room.Count);
+                Application.Quit(1);
             }
-            if (Room.Card == null) { Application.Quit(1); yield break; }
-            DrawPreview(System.IO.Path.Combine(path,"league.png"));
-            Room.Stop();
-            Application.Quit();
+            finally { foreach (var client in clients) client?.Dispose(); }
         }
 
         System.Collections.IEnumerator PreviewTeam()
@@ -290,7 +342,7 @@ namespace Soul
             yield return null;
             Game.Keyboard.Release("Mouse2");
             yield return new WaitForSecondsRealtime(.08f);
-            energy.Draw(Game, clock, true);
+            energy.Draw(Game, clock);
             DrawPreview(System.IO.Path.Combine(path,"hit.png"));
             for (int i = 1; i < 4; i += 2)
                 Room.Match.Contact(Game, Room.Player(i), 1000, Module.Drive);
@@ -572,7 +624,7 @@ namespace Soul
 
         void LateUpdate()
         {
-            if (!hud.Studio) energy.Draw(Game, clock, !Room.Active || Room.Solo);
+            if (!hud.Studio) energy.Draw(Game, clock);
         }
 
         void OnGUI()

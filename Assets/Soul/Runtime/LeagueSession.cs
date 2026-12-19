@@ -41,6 +41,7 @@ namespace Soul
         string roundKey;
         byte[] signingKey;
         bool openingKey;
+        double loginDeadline;
         internal bool Ranked { get; private set; }
         internal LeagueCard Card { get; private set; }
         internal string LeagueStatus { get; private set; } = "";
@@ -51,12 +52,92 @@ namespace Soul
             Ranked = true;
         }
 
+        // Run the same dedicated simulation as -cityServer. Even the organiser
+        // joins as an ordinary authenticated client and consumes one of 12 seats.
+        RoomSession leagueHost;
+        bool waitingForHost, requireLeague, autoRegister;
+        double returnAt;
+        internal bool HostingLeague => leagueHost != null;
+        internal string KeyPath { get; set; }
+        internal string LeagueDirectory { get; set; }
+
+        internal void JoinLeague(string code)
+        {
+            if (Active) return;
+            requireLeague = true;
+            Open(false,true,code);
+            if (!Active) requireLeague = false;
+        }
+
+        internal void HostLeague(bool online)
+        {
+            if (Active || local.Profile.Code == 0) return;
+            leagueHost = new RoomSession(new Trial(local.Tune,new Controls(),code:2),port);
+            try
+            {
+                leagueHost.EnableLeague(LeagueDirectory ?? System.IO.Path.Combine(Application.persistentDataPath,"League"));
+                leagueHost.Open(true,online,dedicated:true);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("League startup: " + e.GetType().Name);
+                Stop("記録を開けません。同じ PC で別のランク戦を開いていないか確認してください");
+                return;
+            }
+            Active = waitingForHost = requireLeague = true;
+            autoRegister = !online;
+            Relay = online;
+            Status = online ? "オンライン募集を準備中…" : "アカウントを準備中…";
+        }
+
+        void CloseHostedLeague()
+        {
+            leagueHost?.Dispose();
+            leagueHost = null;
+            waitingForHost = requireLeague = autoRegister = false;
+            returnAt = 0;
+        }
+
+        bool TickHostedLeague(double dt)
+        {
+            var host = leagueHost;
+            host.Update(dt);
+            if (!host.Active)
+            {
+                Stop(host.Status);
+                return false;
+            }
+            if (waitingForHost)
+            {
+                if (!host.Ready) return false;
+                waitingForHost = Active = false;
+                Open(false,host.Relay,host.Code);
+                return false;
+            }
+            if (host.Match == null)
+            {
+                if (host.Connected == Capacity) host.StartMatch();
+            }
+            else if (host.Match.Finished)
+            {
+                double now = Time.realtimeSinceStartupAsDouble;
+                if (returnAt == 0) returnAt = now + host.ResultsSeconds;
+                else if (now >= returnAt)
+                {
+                    returnAt = 0;
+                    host.ReturnToCourse();
+                }
+            }
+            return true;
+        }
+
         void CloseLeague()
         {
             Ranked = false;
             Card = null;
             LeagueStatus = "";
             signingKey = null;
+            loginDeadline = 0;
             openingKey = false;
             Array.Clear(users,0,Capacity);
             Array.Clear(challenges,0,Capacity);
@@ -119,7 +200,7 @@ namespace Soul
             if (!Ready || Host || !Ranked || Reconnecting || match != null) return;
             if (op == LeagueOp.Login)
             {
-                if (openingKey || Card != null) return;
+                if (openingKey || Card != null || loginDeadline > 0) return;
                 LeagueStatus = "認証中…";
                 if (testKey == null) { OpenKey(generation); return; }
                 signingKey = testKey;
@@ -134,7 +215,7 @@ namespace Soul
             openingKey = true;
             try
             {
-                string path = PlayerKey.Location;
+                string path = KeyPath ?? PlayerKey.Location;
                 var key = await System.Threading.Tasks.Task.Run(() => PlayerKey.Load(path));
                 if (generation != attempt || !Ready || !Ranked) return;
                 signingKey = key;
@@ -144,13 +225,21 @@ namespace Soul
             finally { if (generation == attempt) openingKey = false; }
         }
 
+        void EndLogin(string message)
+        {
+            signingKey = null;
+            loginDeadline = 0;
+            LeagueStatus = message;
+        }
+
         void SendRequest(LeagueOp op, byte[] payload)
         {
             if (payload.Length > 940 || driver.BeginSend(reliable,server,out var w) != 0)
             {
-                LeagueStatus = "送信できませんでした。再試行してください";
+                EndLogin("送信できませんでした。再試行してください");
                 return;
             }
+            if (op == LeagueOp.Login) loginDeadline = Time.realtimeSinceStartupAsDouble + 12;
             w.WriteByte(LeagueRequest);
             w.WriteByte((byte)op);
             foreach (byte b in payload) w.WriteByte(b);
@@ -176,11 +265,13 @@ namespace Soul
                     byte[] proof = PlayerKey.Sign(signingKey,new Guid(bytes),session);
                     SendRequest(LeagueOp.Proof,proof.Concat(Encoding.UTF8.GetBytes(local.Bindings.Serialize())).ToArray());
                 }
-                catch (Exception) { LeagueStatus = "鍵を確認してください"; }
+                catch (Exception) { EndLogin("鍵を確認してください"); }
                 finally { signingKey = null; }
                 return;
             }
             if (type != 0) return;
+            loginDeadline = 0;
+            signingKey = null;
             try
             {
                 var card = JsonUtility.FromJson<LeagueCard>(Encoding.UTF8.GetString(bytes));
@@ -218,6 +309,7 @@ namespace Soul
                     nextRequest[id] = now+1;
                     Respond(c,1,challenges[id].ToByteArray());
                 }
+                else if (op == LeagueOp.Login) Reply(c,id,"少し待ってからもう一度お試しください");
                 else if (op == LeagueOp.Proof && bytes.Length > 512)
                 {
                     string identity = PlayerKey.Verify(challenges[id],identities[(byte)id],bytes.Take(512).ToArray());
@@ -228,10 +320,11 @@ namespace Soul
                         return;
                     }
                     string prefs = Controls.Parse(Encoding.UTF8.GetString(bytes,512,bytes.Length-512)).Serialize();
+                    bool created = !season.accounts.Any(a => a.identity == identity);
                     users[id] = season.Login(identity,players[id].Powers.Layout,prefs,players[id].Outfit,players[id].TutorialDone);
                     tabs[id] = LeagueOp.Home;
                     store.Save();
-                    Reply(c,id,"ログインしました");
+                    Reply(c,id,created ? "アカウントを作成しました" : "ログインしました");
                 }
                 return;
             }

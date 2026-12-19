@@ -177,6 +177,7 @@ namespace Soul
         public void Stop(string message = "")
         {
             generation++;
+            CloseHostedLeague();
             if (driver.IsCreated)
             {
                 if (!Host && server.IsCreated)
@@ -225,6 +226,7 @@ namespace Soul
         public void Update(double dt)
         {
             if (!Active) return;
+            if (leagueHost != null && !TickHostedLeague(dt)) return;
             if (Solo)
             {
                 if (!local.Paused) StepMatch(dt, 0);
@@ -233,6 +235,13 @@ namespace Soul
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             Pump(dt);
             if (!Ready) return;
+            if (loginDeadline > 0 && Time.realtimeSinceStartupAsDouble >= loginDeadline)
+                EndLogin("認証がタイムアウトしました。もう一度ログインしてください");
+            if (autoRegister && Ranked)
+            {
+                autoRegister = false;
+                Request(LeagueOp.Login);
+            }
             double elapsed = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 /
                 System.Diagnostics.Stopwatch.Frequency;
             MeanUpdateMs += (elapsed - MeanUpdateMs) / ++samples;
@@ -385,6 +394,7 @@ namespace Soul
             WriteMatch(ref writer, match);
             for (int i = 0; i < Capacity; i++)
                 if (players[i] != null) WritePose(ref writer, i, players[i]);
+            WriteHits(ref writer,players[id].Powers);
             Send(ref writer);
         }
 
@@ -405,6 +415,11 @@ namespace Soul
                 (Ready && self != Self) || data.Length != HeaderBytes + count * PoseBytes) return;
             byte impact = data.ReadByte();
             if ((impact & 7) > (int)ImpactKind.Structure) return;
+            if (requireLeague && !ranked)
+            {
+                Stop("ランク戦のコードを入力してください。カスタム戦はマルチプレイから参加できます");
+                return;
+            }
             Dedicated = dedicated;
             Ranked = ranked;
             if (!Ready) { Self = self; Enter(); }
@@ -446,6 +461,7 @@ namespace Soul
                 Status = "再接続しました";
                 local.Keyboard.Clear();
             }
+            if (!ReadHits(ref data,local.Powers)) { Stop("命中データが不正です"); return; }
             local.ApplyImpact(impact);
             Count = count;
             received = next;

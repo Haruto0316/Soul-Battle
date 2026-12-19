@@ -207,6 +207,40 @@ namespace Soul.Tests
             Assert.AreEqual(0, host.Match.Kills[0]);
         }
 
+        [UnityTest]
+        public IEnumerator GuestReceivesConfirmedHitPositionAndClearsItOnMiss()
+        {
+            var first = Create();
+            var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(3);
+            using var host = new RoomSession(first,17991);
+            using var guest = new RoomSession(second,17991);
+            host.Open(true,false);
+            guest.Open(false,false,host.Code);
+            yield return Pump(host,guest,() => guest.Ready);
+            host.StartMatch();
+            yield return Pump(host,guest,() => second.Match != null);
+            first.Player.ApplyPose(new V(0,0,2),default,0,true,false,false);
+            var shooter = host.Player(guest.Self);
+            shooter.Player.ApplyPose(new V(-.62,0,-6),default,0,true,false,false);
+            second.Player.Aim(0,.075);
+            second.Keyboard.Press("Mouse2",second.Bindings);
+            second.Keyboard.Release("Mouse2");
+            var hand = second.Powers.Hands[1];
+            yield return Pump(host,guest,() => hand.Serial != 0);
+            Assert.AreEqual(ImpactKind.Body,hand.Hit);
+            Assert.Less((hand.HitPoint-shooter.Powers.Hands[1].HitPoint).Length,.01);
+            Assert.AreEqual(ImpactKind.None,second.Powers.Hands[0].Hit);
+            yield return Pump(host,guest,() => shooter.Powers.Selected(1).Wait <= 0);
+            second.Player.Aim(0,-.65);
+            second.Keyboard.Press("Mouse2",second.Bindings);
+            second.Keyboard.Release("Mouse2");
+            yield return Pump(host,guest,() => hand.Serial == 2);
+            Assert.AreEqual(ImpactKind.None,hand.Hit);
+            Assert.Zero(hand.HitPoint.Length);
+        }
+
         [Test]
         public void CompleteRosterFitsOnePacket()
         {
@@ -221,6 +255,8 @@ namespace Soul.Tests
             bytes.WriteByte(game.Impact);
             RoomWire.WriteMatch(ref bytes, match);
             for (int i = 0; i < 12; i++) RoomWire.WritePose(ref bytes, i, game);
+            RoomWire.WriteHits(ref bytes,game.Powers);
+            Assert.IsFalse(bytes.HasFailedWrites);
             Assert.AreEqual(RoomWire.HeaderBytes + 12 * RoomWire.PoseBytes, bytes.Length);
         }
 
