@@ -471,6 +471,7 @@ static class Checks
         Tap(p[1],"Mouse1");
         int before = p[1].Body.Remaining;
         round.Contact(p[0],p[1],12,Module.Drive);
+        Check((p[0].Impact & 7) == (byte)ImpactKind.Guard, "shield marker");
         Check(p[1].Body.Remaining == before && p[1].Powers.Slots[0].Amount == 24, "city shield absorbs contact");
         round.Contact(p[0],p[1],40,Module.Drive);
         Check(p[1].Body.Remaining < before && round.Score(0) == 0, "no score for partial contact");
@@ -500,10 +501,11 @@ static class Checks
         p[0].Player.Aim(0,0);
         p[1].Player.ApplyPose(new V(-58.38,0,-60), default(V), 0, true, false, false);
         Tap(p[0],"Mouse2");
+        Check((p[0].Impact & 7) == (byte)ImpactKind.Structure && p[0].Powers.Notice == 0, "structure marker without banner");
         Check(round.Removed(1) && p[1].Body.Remaining == 1000, "first contact removes blocking panel only");
         WaitFor(p[0], .7);
         Tap(p[0],"Mouse2");
-        Check(p[1].Body.Remaining < 1000 && p[0].Powers.Notice == 12, "action travels through the new opening");
+        Check(p[1].Body.Remaining < 1000 && (p[0].Impact & 7) == (byte)ImpactKind.Body && p[0].Powers.Notice == 0, "action travels through the new opening");
         p[1].Player.ApplyPose(new V(-53,District.Storey,-55), default(V), 0, true, false, false);
         p[1].Player.Aim(0, 1.25);
         Tap(p[1],"Mouse2");

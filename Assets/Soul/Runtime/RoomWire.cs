@@ -10,8 +10,8 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4, Leave = 5, Voice = 6, BlockVoice = 7, Report = 8;
-        public const uint Protocol = 0x534f5509;
-        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 7 + 15 + 8 * District.DamageWords;
+        public const uint Protocol = 0x534f550a;
+        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 8 + 15 + 8 * District.DamageWords;
 
         public static void WriteMatch(ref DataStreamWriter w, CityMatch match)
         {

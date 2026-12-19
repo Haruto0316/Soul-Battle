@@ -169,6 +169,7 @@ namespace Soul
             else if (trial.Match != null) CityOverlay();
             else if (trial.InScope) { SoulOverlay(); ScopeStatus(); }
             else { Status(); RoomOverlay(); SoulOverlay(); AbilityOverlay(); }
+            DrawImpact();
         }
 
         void ScopeStatus()

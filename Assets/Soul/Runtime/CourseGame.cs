@@ -155,6 +155,10 @@ namespace Soul
             Game.Keyboard.Press("Mouse2", Game.Bindings);
             yield return new WaitForSecondsRealtime(.25f);
             DrawPreview(System.IO.Path.Combine(path, "ability-zoom.png"));
+            Game.Keyboard.Press("Mouse1", Game.Bindings);
+            yield return new WaitForSecondsRealtime(.06f);
+            DrawPreview(System.IO.Path.Combine(path,"hit-scope.png"));
+            Game.Keyboard.Release("Mouse1");
             Game.Keyboard.Release("Mouse2");
             Game.Keyboard.Press("D2", Game.Bindings);
             yield return new WaitForSecondsRealtime(.15f);
@@ -185,6 +189,9 @@ namespace Soul
             RefreshView();
             energy.Draw(Game, clock);
             DrawPreview(System.IO.Path.Combine(path, "city-roof.png"));
+            Room.Match.Contact(Game,Room.Player(1),8,Module.Drive);
+            hud.TickImpact(0);
+            DrawPreview(System.IO.Path.Combine(path,"hit.png"));
             View.transform.position = new Vector3(33,73,-89);
             View.transform.LookAt(new Vector3(0,4,-8));
             DrawPreview(System.IO.Path.Combine(path, "city-aerial.png"), false);
@@ -418,6 +425,7 @@ namespace Soul
                 Application.runInBackground = background || Room.Active;
             if (Room.Active) Room.Update(Time.unscaledDeltaTime);
             else if (!Game.Paused) Game.Advance(Time.deltaTime);
+            hud.TickImpact(Time.unscaledDeltaTime);
             teamAudio?.Update(Game.Paused);
             bool results = Room.Match?.Finished == true;
             if (lastMatch != Room.Match || showingResults != results)

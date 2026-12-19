@@ -176,6 +176,13 @@ namespace Soul.Tests
             yield return Pump(host, guest, () => guest.Match.Removed(1) && guest.Match.Removed(District.Panels.Length - 1));
             Assert.AreEqual(host.Player(1).Body.Remaining, second.Body.Remaining);
             Assert.AreEqual(first.Player.Solids.Length, second.Player.Solids.Length);
+            Assert.Zero(second.Impact);
+            host.Match.Contact(host.Player(1),first,4,Module.Drive);
+            yield return Pump(host,guest,() => (second.Impact & 7) == (byte)ImpactKind.Body);
+            byte mark = second.Impact;
+            host.Match.Contact(host.Player(1),first,4,Module.Drive);
+            yield return Pump(host,guest,() => second.Impact != mark);
+            Assert.Zero(second.Powers.Notice);
             int remaining = second.Body.Remaining;
             guest.Restart();
             Assert.AreEqual(remaining, second.Body.Remaining);
@@ -207,6 +214,7 @@ namespace Soul.Tests
             bytes.WriteByte(3);
             bytes.WriteByte(1);
             bytes.WriteByte(12);
+            bytes.WriteByte(game.Impact);
             RoomWire.WriteMatch(ref bytes, match);
             for (int i = 0; i < 12; i++) RoomWire.WritePose(ref bytes, i, game);
             Assert.AreEqual(RoomWire.HeaderBytes + 12 * RoomWire.PoseBytes, bytes.Length);

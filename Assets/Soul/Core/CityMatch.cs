@@ -140,7 +140,7 @@ namespace Soul
                 var shield = target.Powers.Find(h, Ability.Shield);
                 if (shield != null && shield.Active) value = shield.Absorb(value);
             }
-            if (value == 0) return true;
+            if (value == 0) { source.Mark(ImpactKind.Guard); return true; }
             target.Body.Damage(part, value);
             target.Body.Spend(Math.Min(target.Body.Remaining, value * source.Tune.ContactLoss));
             if (target.Body.Out)
@@ -149,6 +149,7 @@ namespace Soul
                 Alive &= ~(1 << target.Seat);
                 target.Powers.Cancel();
             }
+            source.Mark(target.Body.Out ? ImpactKind.Elimination : ImpactKind.Body);
             return true;
         }
 

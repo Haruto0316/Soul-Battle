@@ -68,7 +68,13 @@ namespace Soul
                 if (!match.Finished) continue;
                 // The score and survivor mask remain frozen while the lobby bodies are restored.
                 foreach (var seat in peers.Values) seat.ClearInput();
-                for (int i = 0; i < players.Length; i++) players[i]?.SetMatch(null, i);
+                foreach (var player in players)
+                {
+                    if (player == null) continue;
+                    var impact = player.Impact;
+                    player.SetMatch(null, player.Seat);
+                    player.ApplyImpact(impact);
+                }
                 ResetTeam();
                 local.Pause(true);
             }

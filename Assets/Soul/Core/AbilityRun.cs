@@ -231,10 +231,9 @@ namespace Soul
                 if (target != null)
                 {
                     city.Contact(owner, target, value, module);
-                    Report(target.Body.Out ? (byte)13 : (byte)12);
                 }
-                else if (obstacle != null) { obstacle.Absorb(value); Report(9); }
-                else if (city.Break(panel)) Report(11);
+                else if (obstacle != null) { obstacle.Absorb(value); owner.Mark(ImpactKind.Guard); }
+                else if (city.Break(panel)) owner.Mark(ImpactKind.Structure);
                 return;
             }
             bool hit = false;
@@ -251,13 +250,13 @@ namespace Soul
             {
                 Score = Math.Min(65535, Score + value);
                 Hits = (Hits + 1) % 3;
-                Report(6);
+                owner.Mark(ImpactKind.Beacon);
                 if (Hits == 0) Feedback(12);
             }
             else if (obstacle != null)
             {
                 obstacle.Absorb(value);
-                Report(9);
+                owner.Mark(ImpactKind.Guard);
             }
         }
 

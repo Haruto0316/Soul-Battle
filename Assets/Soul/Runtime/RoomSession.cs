@@ -379,6 +379,7 @@ namespace Soul
             writer.WriteUInt(sequence);
             writer.WriteByte(id);
             writer.WriteByte((byte)(Count | (Dedicated ? 128 : 0)));
+            writer.WriteByte(players[id].Impact);
             WriteMatch(ref writer, match);
             for (int i = 0; i < Capacity; i++)
                 if (players[i] != null) WritePose(ref writer, i, players[i]);
@@ -398,6 +399,8 @@ namespace Soul
             count &= 127;
             if (next <= received || count < 1 || count > Capacity || (!dedicated && self == 0) || self >= Capacity ||
                 (Ready && self != Self) || data.Length != HeaderBytes + count * PoseBytes) return;
+            byte impact = data.ReadByte();
+            if ((impact & 7) > (int)ImpactKind.Structure) return;
             Dedicated = dedicated;
             if (!Ready) { Self = self; Enter(); }
             var previous = match;
@@ -438,6 +441,7 @@ namespace Soul
                 Status = "再接続しました";
                 local.Keyboard.Clear();
             }
+            local.ApplyImpact(impact);
             Count = count;
             received = next;
             lastRoster = now;

@@ -32,8 +32,17 @@ namespace Soul
         }
     }
 
+    public enum ImpactKind : byte { None, Body, Elimination, Guard, Beacon, Structure }
+
     public sealed class Trial
     {
+        // Low three bits identify the marker. Repeated hits advance the sequence.
+        public byte Impact { get; private set; }
+        public void Mark(ImpactKind kind)
+        {
+            Impact = (byte)(((Impact + 8) & 248) | (int)kind);
+        }
+        public void ApplyImpact(byte stamp) { Impact = stamp; }
         public readonly Tuning Tune;
         public Aptitude Profile { get; private set; }
         public VirtualBody Body { get; private set; }
@@ -133,6 +142,7 @@ namespace Soul
 
         public void Reset()
         {
+            Impact = 0;
             Powers = new AbilityRun(this, Powers == null ? Loadout.Initial : Powers.Layout);
             Body = new VirtualBody(Tune, Profile);
             cachedTerrain = null;

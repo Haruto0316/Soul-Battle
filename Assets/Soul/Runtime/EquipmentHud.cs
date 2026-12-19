@@ -19,8 +19,8 @@ namespace Soul
         };
         static readonly string[] Notices = { "", "再使用までお待ちください", "残量 0   /   リロードしてください",
             "平らで開けた場所に設置できます", "リロードできません", "魂が足りません",
-            "光球に命中", "反動をシールドで吸収", "反動   /   駆動の耐久が低下", "壁に命中",
-            "左右の同じ番号に装備して選択してください", "区画を破壊", "相手に命中", "相手が脱落    +1 pt" };
+            "", "反動をシールドで吸収", "反動   /   駆動の耐久が低下", "",
+            "左右の同じ番号に装備して選択してください" };
         static Rect Socket(int i) => new(184 + i / 3 * 194, 222 + i % 3 * 87, 182, 75);
         static Rect Catalog(int i) => new(592, 172 + 48 * i, 504, 43);
         static Rect OptionBox(int i, int count)
@@ -217,7 +217,7 @@ namespace Soul
             if (run.NoticeTime > 0)
             {
                 RectFill(467, 451, 346, 39, Ink, .94f);
-                Text(467, 451, 346, 39, Notices[run.Notice], 15, run.Notice == 6 || run.Notice == 7 ? Mint : Orange, TextAnchor.MiddleCenter);
+                Text(467, 451, 346, 39, Notices[run.Notice], 15, run.Notice == 7 ? Mint : Orange, TextAnchor.MiddleCenter);
             }
         }
     }

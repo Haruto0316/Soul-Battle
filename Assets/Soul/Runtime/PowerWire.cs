@@ -66,7 +66,7 @@ namespace Soul
             a.Hits = feedback >> 4;
             a.Notice = (byte)(feedback & 15);
             a.NoticeTime = a.Notice == 0 ? 0 : 1;
-            return a.Hits <= 2 && a.Notice <= 13;
+            return a.Hits <= 2 && a.Notice <= 10 && a.Notice != 6 && a.Notice != 9;
         }
     }
 }
