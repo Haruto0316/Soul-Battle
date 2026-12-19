@@ -69,14 +69,17 @@ namespace Soul
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         void DrawPreview(string captureName, bool showHud = true)
         {
-            var rt = RenderTexture.GetTemporary(1280, 720, 24);
+            var rt = RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.Default,
+                RenderTextureReadWrite.Default,Mathf.Max(1,QualitySettings.antiAliasing));
+            var resolved = RenderTexture.GetTemporary(rt.width,rt.height,0);
             var prior = RenderTexture.active;
             var pixels = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             try
             {
                 View.targetTexture = rt;
                 View.Render();
-                RenderTexture.active = rt;
+                Graphics.Blit(rt,resolved);
+                RenderTexture.active = resolved;
                 GL.PushMatrix();
                 GL.LoadPixelMatrix(0, rt.width, rt.height, 0);
                 try { if (showHud) hud.DrawOffscreen(); }
@@ -90,6 +93,7 @@ namespace Soul
                 View.targetTexture = null;
                 RenderTexture.active = prior;
                 RenderTexture.ReleaseTemporary(rt);
+                RenderTexture.ReleaseTemporary(resolved);
                 Destroy(pixels);
             }
         }
@@ -116,9 +120,19 @@ namespace Soul
             Shot("home");
             hud.OpenLook();
             Shot("style");
-            hud.OutfitDraft = Costume.Set(Costume.Set(0,1,2),2,1);
             hud.CloseUp = true;
+            Shot("face");
+            hud.OutfitDraft = Costume.Set(Costume.Set(0,1,1),3,2);
+            hud.Rotation = -12;
+            Shot("glasses");
+            hud.Rotation = 45;
+            hud.OutfitDraft = Costume.Set(Costume.Set(0,1,2),2,1);
             Shot("portrait");
+            hud.OutfitDraft = Costume.Set(Costume.Set(1,2,3),3,1);
+            hud.Rotation = 25;
+            Shot("amber");
+            hud.Rotation = 87;
+            Shot("profile");
             hud.OutfitDraft = 1235;
             hud.CloseUp = false;
             hud.Rotation = 147;

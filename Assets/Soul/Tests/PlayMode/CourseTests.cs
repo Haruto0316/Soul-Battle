@@ -202,6 +202,46 @@ namespace Soul.Tests
         }
 
         [Test]
+        public void AvatarReusesJointMeshesAndHasValidNormals()
+        {
+            var geometry = new Parts();
+            var parent = new GameObject("OutfitTest");
+            try
+            {
+                var runner = new Runner(geometry,parent.transform);
+                runner.Dress(0,Parts.Blue);
+                var joints = parent.GetComponentsInChildren<MeshFilter>();
+                var material = joints[0].GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.AreEqual("Soul/Avatar",material.shader.name);
+                Assert.IsTrue(material.shader.isSupported);
+                var meshes = System.Array.ConvertAll(joints,j => j.sharedMesh);
+                for (int style=0;style<3;style++)
+                {
+                    int code = Costume.Set(Costume.Set(style%2,1,style),3,style);
+                    runner.Dress(Costume.Set(code,4,style),Parts.Orange);
+                    int vertices = 0;
+                    for (int k=0;k<joints.Length;k++)
+                    {
+                        Mesh mesh = joints[k].sharedMesh;
+                        Assert.AreSame(meshes[k],mesh);
+                        Assert.AreSame(material,joints[k].GetComponent<MeshRenderer>().sharedMaterial);
+                        Assert.Greater(mesh.vertexCount,0);
+                        vertices += mesh.vertexCount;
+                        foreach (Vector3 n in mesh.normals)
+                            if (!(n.sqrMagnitude>.98f && n.sqrMagnitude<1.02f))
+                                Assert.Fail($"Invalid normal in {mesh.name} ({style})");
+                    }
+                    Assert.Less(vertices,20000);
+                }
+            }
+            finally
+            {
+                Object.Destroy(parent);
+                geometry.Dispose();
+            }
+        }
+
+        [Test]
         public void EveryCostumeRoundTripsAndOnlyChangesAppearance()
         {
             var game = course.Game;

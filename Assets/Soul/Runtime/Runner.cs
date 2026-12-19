@@ -4,7 +4,7 @@ using static Soul.Parts;
 namespace Soul
 {
     // Joint dimensions, animation and the simulation capsule are independent of costume.
-    sealed class Runner
+    sealed partial class Runner
     {
         readonly Transform root;
         readonly Parts p;
@@ -32,82 +32,7 @@ namespace Soul
             return Channel(16)<<16 | Channel(8)<<8 | Channel(0);
         }
 
-        // A tapered, ridged lock of hair, with a lighter facet on one side.
-        void Lock(Vector3 a, Vector3 tip, float width, int color)
-        {
-            Vector3 d = (tip-a).normalized;
-            Vector3 x = Vector3.Cross(d,Mathf.Abs(d.z) > .85f ? Vector3.up : Vector3.forward).normalized*width;
-            Vector3 z = Vector3.Cross(d,x)*.72f;
-            p.Quad(a+x,a+z,tip,tip,color);
-            p.Quad(a+z,a-x,tip,tip,Tint(color,1.25f));
-            p.Quad(a-x,a-z,tip,tip,Tint(color,.82f));
-            p.Quad(a-z,a+x,tip,tip,color);
-        }
-
-        void Portrait(int skin, int style, int hair, int face)
-        {
-            int line = 0x211e32, iris = face == 1 ? 0x995129 : face == 2 ? 0x6959ba : 0x157982;
-            // Keep facial features readable in the shadow of the fringe.
-            p.Lighting = 72;
-            p.Shell(-.135f,-.108f,.034f,.059f,.084f,.11f,skin,.018f,12);
-            p.Shell(-.108f,-.066f,.084f,.11f,.127f,.129f,skin,.014f,12);
-            p.Shell(-.066f,.081f,.127f,.129f,.146f,.139f,skin,.014f,12);
-            p.Shell(.08f,.151f,.145f,.14f,.083f,.08f,skin,.014f,12);
-            for (int i = -1; i <= 1; i+=2)
-            {
-                float x = i*.057f;
-                p.Box(i*.136f,-.024f,.005f,.028f,.065f,.041f,skin);
-                p.Box(i*.143f,-.052f,.019f,.023f,.028f,.024f,Cyan,45);
-                float h = face == 1 ? .029f : .039f;
-                p.Box(x,-.007f,.147f,.055f,h,.009f,Snow);
-                p.Box(x,-.005f,.154f,.029f,h+.004f,.006f,line);
-                p.Box(x,-.012f,.158f,.022f,h*.58f,.005f,iris);
-                p.Box(x-.006f,.001f,.162f,.009f,.009f,.004f,0xffffff);
-                p.Box(x,.011f,.16f,.063f,.009f,.006f,line,i*(face == 1 ? 11 : 4));
-                p.Box(x,.039f,.151f,.057f,.009f,.007f,Tint(hair,.62f),i*(face == 1 ? 19 : 8));
-                p.Box(i*.082f,-.04f,.133f,.032f,.007f,.007f,Tint(skin,.84f),i*7);
-                if (face == 2)
-                {
-                    p.Box(x,-.034f,.166f,.076f,.006f,.005f,Ink);
-                    p.Box(i*.094f,-.004f,.166f,.006f,.059f,.005f,Ink);
-                    p.Box(i*.019f,-.004f,.166f,.006f,.059f,.005f,Ink);
-                }
-            }
-            if (face == 2) p.Box(0,.024f,.166f,.20f,.007f,.006f,Ink);
-            if (face == 1) p.Box(.078f,-.051f,.137f,.043f,.014f,.008f,Snow,-22);
-            p.Box(0,-.041f,.146f,.012f,.014f,.014f,Tint(skin,.94f),45);
-            p.Box(0,-.078f,.136f,.04f,.005f,.008f,0x914a46);
-            p.Box(-.022f,-.076f,.135f,.011f,.005f,.009f,0x914a46,-22);
-            p.Lighting = 214;
-            p.Shell(.066f,.151f,.165f,.173f,.137f,.148f,hair,-.008f,12);
-            p.Shell(.151f,.191f,.137f,.148f,.063f,.065f,Tint(hair,1.14f),-.008f,12);
-            p.Shell(-.094f,.099f,.121f,.093f,.166f,.115f,Tint(hair,.86f),-.078f,12);
-            for (int i = -3; i <= 3; i++)
-            {
-                float x = i*.04f;
-                float end = i == -1 ? .008f : i == 0 ? .029f : .054f + .016f*(i%2);
-                Lock(new Vector3(x,.116f,.124f-.003f*i*i),
-                    new Vector3(x+(style == 1 ? .047f : i<1 ? .018f : .033f),end,.181f-.005f*i*i),.044f,hair);
-                Lock(new Vector3(x,.043f,-.126f),new Vector3(x*1.14f,
-                    (style == 1 ? -.185f : -.10f)+.017f*(i%2),-.14f),.052f,hair);
-            }
-            for (int s=-1; s<=1; s+=2)
-            {
-                Lock(new Vector3(.13f*s,.088f,.069f),new Vector3(.134f*s,style == 1 ? -.175f : -.067f,.093f),.05f,hair);
-                Lock(new Vector3(.127f*s,.094f,-.032f),new Vector3(.16f*s,style == 1 ? -.164f : -.035f,-.075f),.066f,hair);
-            }
-            if (style == 0)
-            {
-                for (int j=-2; j<=2; j++)
-                    Lock(new Vector3(j*.05f,.136f,.004f),new Vector3(j*.07f-.044f,.215f-.012f*Mathf.Abs(j),-.09f),.068f,hair);
-            }
-            if (style == 2)
-            {
-                p.Box(0,.106f,-.18f,.104f,.102f,.073f,accent,45);
-                for (int j=-1; j<=1; j++)
-                    Lock(new Vector3(0,.139f,-.196f),new Vector3(.058f*j,-.167f+j*.039f,-.312f),.071f,hair);
-            }
-        }
+        const int Gold = 0xffcf78;
 
         public void Dress(int code, int team)
         {
@@ -116,74 +41,158 @@ namespace Soul
             accent = team;
             bool broad = Costume.Get(code,0) != 0;
             int style = Costume.Get(code,4), cloth = Fabric[Costume.Get(code,5)];
-            int skin = broad ? 0xcc8764 : 0xffc49d;
-            int panel = style == 1 ? Suit : cloth, sleeve = style == 1 ? skin : style == 2 ? Snow : cloth;
-            float waist = broad ? .183f : .153f, shoulders = broad ? .249f : .215f;
-            p.Shell(-.084f,.084f,.187f,.127f,waist,.115f,Suit);
-            p.Shell(.066f,.387f,waist,.113f,shoulders,.147f,panel);
-            p.Shell(.385f,.485f,shoulders,.147f,shoulders,.134f,panel);
-            p.Shell(.48f,.54f,shoulders,.134f,.118f,.095f,panel);
-            p.Shell(.5f,.66f,.07f,.074f,.069f,.071f,skin);
-            p.Shell(.008f,.073f,.195f,.14f,.191f,.135f,Ink);
-            p.Box(0,.042f,.133f,.106f,.047f,.021f,Trim);
-            p.Box(0,.042f,.149f,.067f,.015f,.01f,Cyan);
-            p.Beam(new Vector3(0,.074f,.108f),new Vector3(0,.487f,.142f),.018f,.021f,Suit);
-            p.Box(0,.36f,-.139f,.153f,.153f,.037f,Suit,45);
-            p.Box(0,.36f,-.163f,.10f,.10f,.019f,Snow,45);
-            p.Box(0,.36f,-.18f,.071f,.071f,.015f,Suit,45);
-            p.Box(0,.36f,-.191f,.043f,.043f,.009f,Cyan,45);
-            for (int s=-1; s<=1; s+=2)
-            {
-                p.Box(s*.172f,.045f,-.062f,.069f,.113f,.122f,Trim);
-                p.Box(s*.131f,.408f,-.121f,.028f,.19f,.041f,style==1 ? cloth : Snow,-s*23);
-                p.Box(s*.119f,.4f,.117f,.089f,.025f,.037f,style==1 ? cloth : Snow,s*14);
-                if (style == 2)
-                {
-                    p.Box(s*.105f,-.065f,-.143f,.19f,.35f,.038f,cloth,s*9);
-                    p.Box(s*.123f,-.183f,-.165f,.186f,.020f,.014f,Snow,s*9);
-                    p.Box(s*.116f,-.154f,-.165f,.187f,.008f,.014f,Ink,s*9);
-                }
-            }
-            if (style == 1) p.Shell(.107f,.21f,waist+.018f,.128f,waist+.04f,.14f,cloth);
-            p.Shell(.49f,.561f,.146f,.133f,.161f,.15f,accent);
-            p.Shell(.549f,.577f,.163f,.149f,.152f,.132f,Tint(accent,1.16f));
-            chest = p.Build("Jacket",root,chest);
+            int skin = broad ? 0xda946e : 0xffd7bd;
+            float shoulders = broad ? .218f : .19f;
+            Jacket(style,cloth,skin,shoulders,broad ? .144f : .119f);
+            chest = p.Joint("Jacket",root,chest);
             Portrait(skin,Costume.Get(code,1),Hair[Costume.Get(code,2)],Costume.Get(code,3));
-            p.Lighting = 255;
-            head = p.Build("Portrait",chest,head);
+            head = p.Joint("Portrait",chest,head);
             head.localPosition = new Vector3(0,.728f,.006f);
-            p.Box(0,0,-.181f,.099f,.025f,.362f,accent);
-            p.Box(0,0,-.30f,.102f,.029f,.026f,Snow);
-            tail = p.Build("Scarf",chest,tail);
-            tail.localPosition = new Vector3(-.10f,.534f,-.115f);
+            p.Sweep(Vector3.zero,new(-.08f,.048f,-.139f),new(.044f,-.063f,-.27f),
+                new(-.075f,.012f,-.46f),Vector3.right,.051f,.01f,accent,Cloth,.48f,14);
+            p.Sweep(Vector3.zero,new(.04f,.044f,-.135f),new(-.064f,-.055f,-.21f),
+                new(.011f,.009f,-.345f),Vector3.right,.026f,.008f,Gold,Metal,.12f,12);
+            tail = p.Joint("Scarf",chest,tail);
+            tail.localPosition = new Vector3(-.081f,.531f,-.086f);
             for (int i=0; i<2; i++)
             {
-                int s = i*2-1;
-                p.Shell(-.30f,.028f,.054f,.062f,.08f,.086f,sleeve);
-                p.Shell(-.129f,.038f,.089f,.094f,.082f,.081f,cloth);
-                p.Shell(-.154f,-.113f,.082f,.086f,.09f,.098f,i == 0 ? accent : Suit);
-                p.Beam(new Vector3(0,-.279f,0),new Vector3(0,-.487f,.112f),.112f,.122f,Ink);
-                p.Box(0,-.407f,.085f,.118f,.032f,.125f,Trim);
-                p.Box(0,-.427f,.15f,.068f,.018f,.017f,Cyan);
-                p.Box(0,-.509f,.135f,.098f,.114f,.115f,Suit);
-                p.Box(-s*.044f,-.508f,.186f,.053f,.07f,.043f,Trim);
-                arms[i] = p.Build("Arm",chest,arms[i]);
-                arms[i].localPosition = new Vector3(s*(shoulders+.032f),.438f,0);
-                p.Shell(-.394f,.028f,.074f,.077f,.102f,.115f,Suit);
-                p.Shell(-.245f,-.154f,.094f,.11f,.101f,.111f,Dark);
-                p.Box(s*.084f,-.195f,0,.034f,.145f,.099f,Trim);
-                thighs[i] = p.Build("Thigh",root,thighs[i]);
-                p.Shell(-.375f,.028f,.052f,.064f,.069f,.079f,Suit);
-                p.Shell(-.277f,-.074f,.069f,.08f,.085f,.089f,style == 1 ? cloth : Dark);
-                p.Box(0,-.153f,-.086f,.042f,.119f,.016f,Trim);
-                p.Box(0,-.154f,-.097f,.018f,.076f,.012f,Cyan);
-                p.Shell(-.344f,-.292f,.07f,.081f,.073f,.083f,accent);
-                shins[i] = p.Build("Shin",root,shins[i]);
-                p.Box(0,-.027f,.041f,.144f,.13f,.263f,Suit);
-                p.Box(0,-.081f,.05f,.155f,.04f,.28f,Snow);
-                p.Box(0,-.045f,.14f,.147f,.026f,.069f,cloth);
-                boots[i] = p.Build("Boot",root,boots[i]);
+                Arm(i,style,cloth,skin,shoulders);
+                Leg(i,style,cloth);
             }
+        }
+
+        void Jacket(int style, int cloth, int skin, float shoulder, float waist)
+        {
+            bool vest = style == 1;
+            int panel = vest ? Suit : cloth;
+            p.Form(Suit,Cloth,24,new(-.079f,.127f,.086f),new(-.04f,.162f,.114f),
+                new(.035f,.158f,.109f),new(.114f,waist,.094f));
+            p.Form(panel,Cloth,28,new(.044f,.154f,.112f),new(.092f,waist+.014f,.102f),
+                new(.168f,waist,.092f),new(.247f,waist+.012f,.101f),
+                new(.343f,shoulder-.026f,.119f,.005f),new(.398f,shoulder-.014f,.118f,.005f),
+                new(.45f,shoulder,.104f),new(.49f,shoulder-.031f,.091f),
+                new(.524f,.085f,.071f),new(.532f,.059f,.064f));
+            p.Form(skin,Skin,20,new(.49f,.074f,.067f),new(.56f,.052f,.053f),
+                new(.626f,.051f,.056f),new(.665f,.064f,.067f));
+            p.Form(Suit,Cloth,24,new(.031f,.162f,.114f),new(.043f,.166f,.119f),
+                new(.083f,.16f,.115f),new(.09f,.154f,.111f));
+            p.Form(Gold,Metal,24,new(.078f,.162f,.117f),new(.085f,.161f,.116f));
+            if (vest)
+                p.Form(cloth,Cloth,24,new(.105f,waist+.018f,.105f),new(.188f,waist+.01f,.103f),
+                    new(.212f,waist+.021f,.106f));
+            for (int s=-1;s<=1;s+=2)
+            {
+                p.Sweep(new(s*.083f,.481f,.084f),new(s*.038f,.37f,.182f),
+                    new(s*.026f,.208f,.089f),new(s*.02f,.079f,.115f),
+                    Vector3.right,.047f,.017f,Suit,Cloth,.49f,14);
+                p.Sweep(new(s*.119f,.483f,.081f),new(s*.075f,.38f,.153f),
+                    new(s*.061f,.206f,.112f),new(s*.058f,.082f,.103f),
+                    Vector3.right,.032f,.013f,vest ? cloth : Snow,Cloth,.12f,14);
+                p.Sweep(new(s*.087f,.487f,.1f),new(s*.059f,.36f,.175f),
+                    new(s*.035f,.217f,.115f),new(s*.048f,.085f,.119f),
+                    Vector3.right,.006f,.006f,Gold,Metal,.54f,14);
+                p.Sweep(new(s*.145f,.475f,-.065f),new(s*.103f,.383f,-.126f),
+                    new(s*.013f,.302f,-.124f),new(s*.056f,.074f,-.109f),
+                    Vector3.right,.035f,.011f,vest ? cloth : Snow,Cloth,.16f,14);
+                p.Sweep(new(s*.144f,.089f,-.022f),new(s*.194f,.042f,-.09f),
+                    new(s*.177f,-.083f,-.03f),new(s*.177f,-.122f,-.013f),
+                    Vector3.forward,.066f,.021f,Trim,Metal,.3f);
+                if (style==2)
+                {
+                    p.Sweep(new(s*.084f,.109f,-.079f),new(s*.086f,-.082f,-.164f),
+                        new(s*.129f,-.249f,-.167f),new(s*.16f,-.408f,-.226f),
+                        new(1,0,s*.39f),.089f,.018f,cloth,Cloth,1.28f,14);
+                    p.Sweep(new(s*.029f,.089f,-.106f),new(s*.03f,-.1f,-.216f),
+                        new(s*.056f,-.24f,-.214f),new(s*.066f,-.405f,-.269f),
+                        Vector3.right,.012f,.009f,Gold,Metal,.33f,14);
+                }
+            }
+            // Tilt the folded edges of the scarf in opposite directions.
+            p.Form(Suit,Cloth,28,new(.482f,.097f,.089f),new(.553f,.067f,.069f),
+                new(.585f,.062f,.062f),new(.589f,.048f,.05f));
+            p.Form(Tint(accent,.79f),Cloth,32,new(.455f,.077f,.096f,.018f),
+                new(.475f,.115f,.114f,.009f,tilt:.018f),new(.51f,.14f,.106f,tilt:.026f),
+                new(.524f,.121f,.102f,tilt:.028f),new(.529f,.078f,.072f));
+            p.Form(accent,Cloth,32,new(.485f,.093f,.102f,.006f,tilt:-.018f),
+                new(.496f,.131f,.119f,.006f,tilt:-.029f),new(.528f,.136f,.117f,tilt:-.024f),
+                new(.551f,.113f,.096f,tilt:-.018f),new(.548f,.063f,.064f));
+            p.Form(Tint(accent,1.13f),Cloth,32,new(.507f,.126f,.113f,tilt:-.012f),
+                new(.536f,.129f,.117f,tilt:.012f),new(.557f,.104f,.092f,tilt:.017f),
+                new(.551f,.066f,.065f,tilt:.013f));
+            p.Sweep(new(-.101f,.513f,.087f),new(-.031f,.493f,.167f),
+                new(.143f,.549f,.124f),new(.111f,.539f,-.007f),Vector3.up,.004f,.005f,Gold,Metal,.63f,16);
+            p.Bead(new(-.101f,.513f,.088f),new(.025f,.029f,.012f),Gold,Metal);
+            p.Bead(new(-.101f,.513f,.098f),new(.018f,.023f,.009f),Suit,Cloth);
+            p.Bead(new(-.101f,.513f,.106f),new(.009f,.016f,.005f),Cyan,Glow);
+            Emblem(.393f,.152f,.041f,1);
+            Emblem(.342f,-.134f,.069f,-1);
+            Emblem(.059f,.122f,.028f,1);
+        }
+
+        void Emblem(float y, float z, float size, int front)
+        {
+            p.Box(0,y,z,size*1.65f,size*1.65f,.014f,Suit,45);
+            p.Box(0,y,z+.009f*front,size*1.27f,size*1.27f,.006f,Gold,45);
+            p.Box(0,y,z+.014f*front,size,size,.006f,Suit,45);
+            p.Bead(new(0,y,z+.018f*front),new(size*.27f,size*.48f,.01f),Cyan,Glow);
+        }
+
+        void Arm(int i, int style, int cloth, int skin, float shoulder)
+        {
+            int s = i*2-1;
+            p.Form(style==1 ? skin : style==2 ? Snow : cloth,style==1 ? Skin : Cloth,16,
+                new(-.322f,.039f,.045f,.012f),new(-.265f,.05f,.052f),new(-.164f,.054f,.062f),
+                new(-.052f,.069f,.077f),new(.01f,.064f,.069f),new(.045f,.041f,.042f),new(.052f,.012f,.012f));
+            p.Form(cloth,Cloth,20,new(-.112f,.065f,.075f),new(-.058f,.068f,.079f),
+                new(-.006f,.067f,.076f),new(.034f,.053f,.063f),new(.054f,.031f,.036f),new(.059f,.008f,.01f));
+            p.Form(i==0 ? accent : Suit,Cloth,20,new(-.14f,.061f,.069f,tilt:s*.016f),new(-.1f,.068f,.08f,tilt:s*.016f));
+            p.Form(Gold,Metal,20,new(-.108f,.069f,.081f,tilt:s*.016f),new(-.099f,.07f,.081f,tilt:s*.016f));
+            p.Form(Suit,Cloth,16,new(-.49f,.037f,.041f,.104f),new(-.425f,.043f,.047f,.076f),
+                new(-.333f,.057f,.058f,.025f),new(-.276f,.054f,.061f),new(-.248f,.043f,.046f));
+            p.Form(Trim,Metal,16,new(-.453f,.048f,.049f,.089f),new(-.385f,.054f,.06f,.054f),
+                new(-.31f,.063f,.064f,.015f));
+            p.Form(Gold,Metal,16,new(-.461f,.047f,.05f,.093f),new(-.447f,.05f,.053f,.086f));
+            p.Bead(new(s*.05f,-.379f,.06f),new(.009f,.048f,.016f),Cyan,Glow);
+            p.Bead(new(0,-.505f,.115f),new(.039f,.056f,.048f),Suit,Cloth);
+            for (int f=0;f<4;f++)
+                p.Bead(new(-s*.008f,-.541f,.085f+f*.02f),new(.032f,.024f,.014f),Ink,Cloth,8);
+            p.Bead(new(-s*.028f,-.51f,.143f),new(.02f,.035f,.021f),Trim,Cloth);
+            arms[i] = p.Joint("Arm",chest,arms[i]);
+            arms[i].localPosition = new Vector3(s*shoulder,.438f,0);
+        }
+
+        void Leg(int i, int style, int cloth)
+        {
+            int s = i*2-1;
+            p.Form(Suit,Cloth,20,new(-.425f,.036f,.041f),new(-.381f,.056f,.06f),
+                new(-.313f,.059f,.069f),new(-.18f,.074f,.086f),new(-.077f,.082f,.098f),
+                new(.004f,.078f,.089f),new(.043f,.046f,.051f));
+            p.Form(Dark,Cloth,20,new(-.222f,.075f,.087f),new(-.159f,.081f,.094f));
+            p.Form(Gold,Metal,20,new(-.169f,.081f,.094f),new(-.161f,.082f,.095f));
+            p.Sweep(new(s*.071f,-.158f,.047f),new(s*.063f,-.238f,.059f),
+                new(s*.054f,-.31f,.032f),new(s*.051f,-.358f,.009f),
+                Vector3.forward,.017f,.007f,Trim,Metal,.2f);
+            thighs[i] = p.Joint("Thigh",root,thighs[i]);
+
+            p.Form(Suit,Cloth,18,new(-.41f,.044f,.048f),new(-.29f,.047f,.056f),
+                new(-.142f,.065f,.073f,-.012f),new(-.04f,.056f,.061f),
+                new(.012f,.054f,.06f),new(.041f,.031f,.034f));
+            p.Form(Trim,Metal,18,new(-.105f,.059f,.066f,-.006f),new(-.075f,.066f,.074f,-.002f),
+                new(-.017f,.061f,.07f),new(.018f,.059f,.066f,tilt:s*.017f));
+            p.Form(Gold,Metal,18,new(.011f,.06f,.067f,tilt:s*.017f),new(.018f,.06f,.067f,tilt:s*.017f));
+            p.Form(style==1 ? cloth : Dark,Metal,18,new(-.29f,.05f,.06f),new(-.175f,.066f,.077f,-.011f),
+                new(-.115f,.069f,.078f,-.012f),new(-.074f,.065f,.072f,-.006f));
+            p.Bead(new(0,-.157f,-.084f),new(.012f,.067f,.01f),Cyan,Glow);
+            p.Form(accent,Cloth,18,new(-.348f,.05f,.058f),new(-.303f,.054f,.061f));
+            shins[i] = p.Joint("Shin",root,shins[i]);
+
+            p.Form(Snow,Cloth,20,new(-.106f,.057f,.115f,.049f),new(-.096f,.066f,.128f,.05f),
+                new(-.077f,.067f,.13f,.051f),new(-.069f,.063f,.127f,.05f));
+            p.Form(Suit,Cloth,20,new(-.076f,.067f,.13f,.051f),new(-.05f,.065f,.127f,.05f),
+                new(-.032f,.063f,.112f,.039f),new(.005f,.055f,.079f,.011f),
+                new(.036f,.053f,.064f),new(.061f,.051f,.057f));
+            p.Form(cloth,Cloth,20,new(.011f,.06f,.077f,.008f),new(.037f,.057f,.069f));
+            boots[i] = p.Joint("Boot",root,boots[i]);
         }
 
         public void Hide() => root.gameObject.SetActive(false);
@@ -191,7 +200,9 @@ namespace Soul
         {
             root.SetPositionAndRotation(origin,Quaternion.Euler(0,angle,0));
             root.gameObject.SetActive(true);
-            head.localRotation = Quaternion.Euler(-3,0,0);
+            head.localRotation = Quaternion.Euler(1,0,0);
+            arms[0].localRotation = Quaternion.Euler(7,0,-5);
+            arms[1].localRotation = Quaternion.Euler(-5,0,7);
         }
 
         public void Pose(Trial game, float time, Vector3 camera)
@@ -224,10 +235,10 @@ namespace Soul
                 float phase = Mathf.Sin(stride) * sign * blend;
                 float lift = Mathf.Max(0, Mathf.Cos(stride) * sign) * blend;
                 float reach = m.Low ? .18f : .23f + pace * .09f;
-                Vector3 hip = chest.localPosition + Vector3.right * (sign * .123f);
-                Vector3 ankle = new Vector3(sign * .145f, .106f, 0) + travel * (phase * reach);
+                Vector3 hip = chest.localPosition + Vector3.right * (sign * .087f);
+                Vector3 ankle = new Vector3(sign * .105f, .106f, 0) + travel * (phase * reach);
                 ankle.y += lift * (m.Low ? .065f : .23f);
-                if (air) ankle = new Vector3(sign * .144f, .27f + sign * .094f, sign * .26f);
+                if (air) ankle = new Vector3(sign * .105f, .27f + sign * .094f, sign * .26f);
                 BendLeg(i, hip, ankle);
                 var h = run.Hands[i];
                 if (fired[i] != h.Serial) { fired[i] = h.Serial; swing[i] = time; }

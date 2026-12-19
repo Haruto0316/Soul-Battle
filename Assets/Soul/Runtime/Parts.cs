@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace Soul
 {
     // Batch flat-shaded pieces per stationary object or animated joint.
-    sealed class Parts : IScenery
+    sealed partial class Parts : IScenery
     {
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Color32> colors = new List<Color32>();
@@ -49,15 +49,14 @@ namespace Soul
         {
             foreach (Mesh mesh in meshes) Object.Destroy(mesh);
             Object.Destroy(surface);
+            Object.Destroy(avatar);
         }
-
-        public byte Lighting = 255;
 
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int rgb)
         {
             int i = vertices.Count;
             var col = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb,
-                (byte)(rgb == Cyan ? 0 : Lighting));
+                (byte)(rgb == Cyan ? 0 : 255));
             vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
             for (int k = 0; k < 4; k++) colors.Add(col);
             indices.Add(i); indices.Add(i + 1); indices.Add(i + 2);
