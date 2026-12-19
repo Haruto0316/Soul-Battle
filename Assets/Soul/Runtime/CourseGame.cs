@@ -26,8 +26,11 @@ namespace Soul
         Material sky;
         ScopeLens lens;
         CourseHud hud;
+        internal CourseHud Hud => hud;
+        Showcase display;
         EnergyView energy;
         TeamAudio teamAudio;
+        CourseSound sounds;
         float clock;
         bool ignoreDelta;
         bool preview = false;
@@ -49,15 +52,17 @@ namespace Soul
             SetUpView();
             energy = new EnergyView(transform, View, tune.Abilities);
             hud = new CourseHud(Game, Room, View);
+            hud.LoadLook();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             bool teamPreview = Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-teamPreview") >= 0;
             bool leaguePreview = Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-leaguePreview") >= 0;
-            preview = leaguePreview || teamPreview || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
+            bool lookPreview = Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lookPreview") >= 0;
+            preview = lookPreview || leaguePreview || teamPreview || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
 #endif
             RefreshView();
             Capture();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            if (preview) StartCoroutine(leaguePreview ? PreviewLeague() : teamPreview ? PreviewTeam() : PreviewAbilities());
+            if (preview) StartCoroutine(lookPreview ? PreviewLook() : leaguePreview ? PreviewLeague() : teamPreview ? PreviewTeam() : PreviewAbilities());
 #endif
         }
 
@@ -87,6 +92,44 @@ namespace Soul
                 RenderTexture.ReleaseTemporary(rt);
                 Destroy(pixels);
             }
+        }
+
+        System.Collections.IEnumerator PreviewLook()
+        {
+            string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../.."));
+            Application.runInBackground = background = true;
+            Game.Outfit = 0;
+            Game.Bindings = new Controls();
+            yield return null;
+            void Shot(string name)
+            {
+                RefreshView();
+                energy.Draw(Game,clock,true);
+                DrawPreview(System.IO.Path.Combine(path,name+".png"));
+            }
+            Shot("title");
+            hud.Title = false;
+            Shot("quiz");
+            BeginCourse(2);
+            Game.Pause(true);
+            hud.Home = true;
+            Shot("home");
+            hud.OpenLook();
+            Shot("style");
+            hud.OutfitDraft = Costume.Set(Costume.Set(0,1,2),2,1);
+            hud.CloseUp = true;
+            Shot("portrait");
+            hud.OutfitDraft = 1235;
+            hud.CloseUp = false;
+            hud.Rotation = 147;
+            Shot("back");
+            hud.Dressing = false;
+            hud.StartGuide();
+            Shot("training");
+            hud.EndGuide(false);
+            Game.Pause(false);
+            Shot("runner");
+            Application.Quit();
         }
 
         System.Collections.IEnumerator PreviewLeague()
@@ -252,6 +295,7 @@ namespace Soul
             {
                 View.gameObject.AddComponent<AudioListener>();
                 teamAudio = new TeamAudio(View.gameObject, Room);
+                sounds = new CourseSound(View.gameObject);
             }
             lens = View.gameObject.AddComponent<ScopeLens>();
             View.fieldOfView = (float)Game.Tune.FieldOfView;
@@ -280,18 +324,18 @@ namespace Soul
         {
             if (Game.Match != null && district == null) district = new DistrictView(parts, transform);
             district?.Show(Game.Match);
-            runner.TeamAccent(CourseHud.Accent(Game));
+            runner.Dress(hud.Dressing ? hud.OutfitDraft : Game.Outfit,CourseHud.Accent(Game));
             Motor m = Game.Player;
             Game.Aspect = Mathf.Clamp(View.aspect, .1f, 10);
             lens.enabled = Game.InScope;
             View.fieldOfView = (float)Game.ViewAngle;
-            if (Game.Profile.Code == 0)
+            if (hud.Studio)
             {
-                View.fieldOfView = 42;
-                View.transform.SetPositionAndRotation(new Vector3(-1.25f, 1.36f, -3.6f), Quaternion.Euler(6, 0, 0));
-                runner.Pose(m, clock, View.transform.position);
+                display ??= new Showcase(parts,transform);
+                display.Draw(View,runner,hud,Game,clock);
                 return;
             }
+            if (display?.Active == true) display.Hide();
             Trial target = Room.Spectate();
             View.cullingMask = Game.Match != null && Game.Body.Out && target == null ? 0 : ~0;
             if (target == null)
@@ -308,7 +352,7 @@ namespace Soul
                     Quaternion.LookRotation(Parts.Point(m.Sight)));
             }
             if (Game.Body.Out || Game.InScope) runner.Hide();
-            else runner.Pose(m, clock, View.transform.position);
+            else runner.Pose(Game, clock, View.transform.position);
             for (int id = 0; id < guests.Length; id++)
             {
                 Trial guest = Room.Player(id);
@@ -318,8 +362,8 @@ namespace Soul
                     continue;
                 }
                 guests[id] ??= new Runner(parts, transform);
-                guests[id].TeamAccent(CourseHud.Accent(guest));
-                guests[id].Pose(guest.Player, clock, View.transform.position);
+                guests[id].Dress(guest.Outfit,CourseHud.Accent(guest));
+                guests[id].Pose(guest, clock, View.transform.position);
             }
         }
 
@@ -336,6 +380,7 @@ namespace Soul
             if (Game == null || Application.isBatchMode || preview) return;
             if (!focus)
             {
+                if (hud.Lesson >= 0 && hud.Lesson < 9) hud.EndGuide(false);
                 Game.Pause(true);
                 hud.CancelBinding();
             }
@@ -350,6 +395,7 @@ namespace Soul
 
         internal void BeginCourse(byte profile)
         {
+            hud.Title = false;
             Game.Diagnose(profile);
             LaunchProfile = profile;
             RefreshView();
@@ -358,10 +404,22 @@ namespace Soul
 
         void Press(string key)
         {
-            if (Game.Profile.Code == 0)
+            if (hud.Studio || hud.Lesson >= 9)
             {
-                byte profile = hud.Answer(key);
-                if (profile != 0) BeginCourse(profile);
+                if (hud.Lesson >= 9) hud.GuideInput(key);
+                else if (hud.Title || hud.Home || hud.Dressing) hud.StudioInput(key);
+                else
+                {
+                    byte profile = hud.Answer(key);
+                    if (profile != 0)
+                    {
+                        BeginCourse(profile);
+                        if (Game.TutorialDone) { Game.Pause(true); hud.Home = true; }
+                        else hud.StartGuide();
+                    }
+                }
+                RefreshView();
+                Capture();
                 return;
             }
             if (Room.Match?.Finished == true)
@@ -397,7 +455,10 @@ namespace Soul
                 Save(Game.Bindings);
             }
             else if (key == Game.Bindings[Command.Menu])
-                Game.Pause(!Game.Paused);
+            {
+                if (hud.Lesson >= 0) hud.EndGuide(false);
+                else Game.Pause(!Game.Paused);
+            }
             else if (!Game.Paused && Game.Body.Out && Game.Match != null)
             {
                 if (key == "Mouse1" || key == "Mouse2") Room.Spectate(key == "Mouse1" ? 1 : -1);
@@ -464,8 +525,10 @@ namespace Soul
                 Application.runInBackground = background || Room.Active;
             if (Room.Active) Room.Update(Time.unscaledDeltaTime);
             else if (!Game.Paused) Game.Advance(Time.deltaTime);
+            if (hud.CheckGuide()) Capture();
             hud.TickImpact(Time.unscaledDeltaTime);
             teamAudio?.Update(Game.Paused);
+            sounds?.Tick(Game,hud.Studio && hud.Music);
             bool results = Room.Match?.Finished == true;
             if (lastMatch != Room.Match || showingResults != results)
             {
@@ -486,7 +549,7 @@ namespace Soul
                 Capture();
                 RefreshView();
             }
-            if (!Game.Paused || Room.Ready || Game.Profile.Code == 0)
+            if (!Game.Paused || Room.Ready || hud.Studio || display?.Active == true)
             {
                 clock += Time.deltaTime;
                 RefreshView();
@@ -495,7 +558,7 @@ namespace Soul
 
         void LateUpdate()
         {
-            energy.Draw(Game, clock, !Room.Active || Room.Solo);
+            if (!hud.Studio) energy.Draw(Game, clock, !Room.Active || Room.Solo);
         }
 
         void OnGUI()
@@ -506,6 +569,7 @@ namespace Soul
 
         void OnDestroy()
         {
+            sounds?.Dispose();
             teamAudio?.Dispose();
             Room?.Dispose();
             energy?.Dispose();

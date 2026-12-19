@@ -17,22 +17,32 @@ namespace Soul
 
         public static Vector3 Point(V p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
 
-        public Transform Build(string name, Transform parent)
+        public Transform Build(string name, Transform parent, Transform reuse = null)
         {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
-            meshes.Add(mesh);
+            Mesh mesh;
+            if (reuse == null)
+            {
+                var go = new GameObject(name);
+                reuse = go.transform;
+                reuse.SetParent(parent,false);
+                mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
+                meshes.Add(mesh);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = surface;
+            }
+            else
+            {
+                mesh = reuse.GetComponent<MeshFilter>().sharedMesh;
+                mesh.Clear();
+            }
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateNormals();
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = surface;
             vertices.Clear();
             colors.Clear();
             indices.Clear();
-            return go.transform;
+            return reuse;
         }
 
         public void Dispose()
@@ -41,11 +51,13 @@ namespace Soul
             Object.Destroy(surface);
         }
 
+        public byte Lighting = 255;
+
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int rgb)
         {
             int i = vertices.Count;
             var col = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb,
-                (byte)(rgb == Cyan ? 0 : 255));
+                (byte)(rgb == Cyan ? 0 : Lighting));
             vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
             for (int k = 0; k < 4; k++) colors.Add(col);
             indices.Add(i); indices.Add(i + 1); indices.Add(i + 2);

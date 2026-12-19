@@ -49,6 +49,8 @@ namespace Soul
         public AbilityRun Powers { get; private set; }
         public Trial[] Field { get; private set; }
         readonly Trial[] solo;
+        public int Outfit;
+        public bool TutorialDone;
         public double Aspect = 16.0 / 9;
         public readonly KeyboardState Keyboard = new KeyboardState();
         public Controls Bindings;

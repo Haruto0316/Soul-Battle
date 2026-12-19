@@ -19,7 +19,7 @@ namespace Soul
         double retryUntil, retryAt;
         string relayProfile;
 
-        bool Admit(NetworkConnection connection, Guid id, byte profile, int layout, double now)
+        bool Admit(NetworkConnection connection, Guid id, byte profile, int layout, int outfit, bool taught, double now)
         {
             if (profiles.TryGetValue(id, out byte locked) && locked != profile) return false;
             if (match != null)
@@ -31,12 +31,12 @@ namespace Soul
                     NetworkConnection stale = default;
                     foreach (var pair in peers)
                         if (identities[pair.Value.Id] == id) { stale = pair.Key; break; }
-                    if (!stale.IsCreated || peers[stale].Game.Powers.Layout != layout) return false;
+                    if (!stale.IsCreated || peers[stale].Game.Powers.Layout != layout || peers[stale].Game.Outfit != outfit) return false;
                     Release(stale, now, false);
                     driver.Disconnect(stale);
                     saved = reserved[id];
                 }
-                if (now >= saved.Until || saved.Seat.Game.Powers.Layout != layout) return false;
+                if (now >= saved.Until || saved.Seat.Game.Powers.Layout != layout || saved.Seat.Game.Outfit != outfit) return false;
                 reserved.Remove(id);
                 peers.Add(connection, saved.Seat);
                 Recoveries++;
@@ -49,6 +49,8 @@ namespace Soul
             identities[slot] = id;
             var seat = new Seat(slot, local.Tune, now, profile);
             seat.Game.Equip(layout);
+            seat.Game.Outfit = outfit;
+            seat.Game.TutorialDone = taught;
             players[slot] = seat.Game;
             seat.Game.JoinField(players);
             peers.Add(connection, seat);

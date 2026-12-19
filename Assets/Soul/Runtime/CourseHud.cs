@@ -28,6 +28,7 @@ namespace Soul
             room = connection;
             view = camera;
             trial = game;
+            Title = trial.Profile.Code == 0;
             font = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo", "Arial" }, 30);
             for (int i = 0; i < Controls.Labels.Length; i++)
             {
@@ -93,7 +94,13 @@ namespace Soul
             if (voicePanel) { ClickVoice(); return; }
             if (rooms) { ClickRoom(); return; }
             if (trial.Match != null && !room.Solo && PracticeButton.Contains(mouse)) { OpenVoice(); return; }
-            if (!room.Active && PracticeButton.Contains(mouse)) { room.PracticeCity(); return; }
+            if (!room.Active)
+            {
+                if (HomeButton.Contains(mouse)) { Home = true; return; }
+                if (LookButton.Contains(mouse)) { OpenLook(); return; }
+                if (GuideButton.Contains(mouse)) { StartGuide(); return; }
+                if (PracticeButton.Contains(mouse)) { room.PracticeCity(); return; }
+            }
             foreach (var button in buttons)
             {
                 if (!button.Area.Contains(mouse)) continue;
@@ -161,7 +168,13 @@ namespace Soul
 
         void DrawPanels()
         {
-            if (trial.Profile.Code == 0) Questionnaire();
+            if (Title || Home || Dressing) LobbyPanel();
+            else if (trial.Profile.Code == 0) Questionnaire();
+            else if (Lesson >= 0)
+            {
+                if (Lesson < 9) { Status(); SoulOverlay(); AbilityOverlay(); }
+                GuidePanel();
+            }
             else if (room.Match?.Finished == true) ResultsPanel();
             else if (Equipping) EquipmentPanel();
             else if (Inspecting) BodyPanel();
@@ -202,19 +215,22 @@ namespace Soul
             var c = trial.Bindings;
             Motor m = trial.Player;
             int stage = trial.Stage;
-            RectFill(32, 30, 332, 108, Ink, .91f);
-            RectFill(32, 30, 5, 108, trial.Complete ? Mint : Orange);
-            Text(54, 39, 232, 23, "BAY  07     /     MOVEMENT", 13, Mint);
-            Text(263, 39, 80, 23, "0" + stage + "   /   03", 13, Paper, TextAnchor.MiddleRight);
-            Text(53, 63, 293, 39, Missions[stage], 23);
-            for (int i = 0; i < 3; i++)
-                RectFill(55 + i * 98, 116, 90, 4, i < stage ? Mint : i == stage ? Orange : 0x40536a);
+            if (Lesson < 0)
+            {
+                RectFill(32, 30, 332, 108, Ink, .91f);
+                RectFill(32, 30, 5, 108, trial.Complete ? Mint : Orange);
+                Text(54, 39, 232, 23, "BAY  07     /     MOVEMENT", 13, Mint);
+                Text(263, 39, 80, 23, "0" + stage + "   /   03", 13, Paper, TextAnchor.MiddleRight);
+                Text(53, 63, 293, 39, Missions[stage], 23);
+                for (int i = 0; i < 3; i++)
+                    RectFill(55 + i * 98, 116, 90, 4, i < stage ? Mint : i == stage ? Orange : 0x40536a);
 
-            RectFill(1024, 30, 224, 65, Ink, .9f);
-            Text(1043, 31, 65, 63, "TIME", 13, Muted);
-            var time = TimeSpan.FromSeconds(trial.Time);
-            Text(1094, 28, 134, 66, time.ToString(@"mm\:ss\.ff"), 27, trial.Complete ? Mint : Paper,
-                TextAnchor.MiddleRight);
+                RectFill(1024, 30, 224, 65, Ink, .9f);
+                Text(1043, 31, 65, 63, "TIME", 13, Muted);
+                var time = TimeSpan.FromSeconds(trial.Time);
+                Text(1094, 28, 134, 66, time.ToString(@"mm\:ss\.ff"), 27, trial.Complete ? Mint : Paper,
+                    TextAnchor.MiddleRight);
+            }
             RectFill(637, 357, 6, 6, Ink, .62f);
             RectFill(638, 358, 4, 4, Paper);
             foreach (int s in new[] { -1, 1 })
@@ -230,6 +246,7 @@ namespace Soul
             for (int i = 0; i < 16; i++)
                 RectFill(52 + i * 11.8f, 662, 9, 8, i < m.Speed / trial.Tune.Dash * 16 - .01 ? Mint : 0x42546c);
 
+            if (Lesson >= 0) return;
             RectFill(457, 624, 366, 64, Ink, .91f);
             RectFill(471, 637, 104, 38, trial.Complete ? Mint : Orange);
             Text(471, 637, 104, 38, c.Label(Actions[stage]), 15, Ink, TextAnchor.MiddleCenter);
@@ -251,7 +268,8 @@ namespace Soul
             RectFill(-left / scale, -top / scale, Screen.width / scale, Screen.height / scale, 0x061120, .73f);
             RectFill(185, 40, 910, 640, Ink, .97f);
             RectFill(185, 40, 910, 4, Mint);
-            Text(225, 64, 370, 46, "操作設定", 30);
+            if (!room.Active && !Waiting) Button(HomeButton,"ホーム",false,17);
+            else Text(225, 64, 167, 46, "操作設定", 27);
             Text(226, 109, 829, 30, Waiting ? "割り当てるキーまたはマウスボタンを押してください" :
                 "ボタンを選んでキーを入力すると自動保存します。重複時は割り当てを交換します。", 15, Muted);
             Text(226, 147, 361, 27, "基本操作", 16, Mint);
@@ -268,7 +286,12 @@ namespace Soul
             RectFill(226, 485, 828, 1, 0x354861);
             Text(226, 499, 145, 36, "マウス感度", 16);
             Text(396, 499, 60, 36, (c.Sensitivity * .1f).ToString("0.0"), 17, Paper, TextAnchor.MiddleCenter);
-            if (!room.Active && !Waiting) Button(PracticeButton, "市街地で練習    /    2 対 2・NPC 3 人・5 分", false, 16);
+            if (!room.Active && !Waiting)
+            {
+                Button(new Rect(226,546,376,40),"市街地で練習    /    2 対 2・NPC 3 人",false,16);
+                Button(LookButton,"外見変更",false,16);
+                Button(GuideButton,"チュートリアル",false,16);
+            }
             else if (trial.Match != null && !room.Solo && !Waiting) Button(PracticeButton,"チーム音声    /    マイク・音量・ブロック・通報",false,16);
             else Text(226, 548, 818, 33, Waiting ? (editing == (int)Command.Menu ?
                 "現在のキーを押すと変更せずに戻ります。" : "Esc で割り当てをキャンセル") :

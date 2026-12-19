@@ -104,7 +104,7 @@ namespace Soul
     public sealed class Tuning
     {
         public readonly SoulRules Soul;
-        public readonly int ContactLoss;
+        public readonly int ContactLoss, PracticeGraceTicks;
         public readonly AbilityBook Abilities;
         public readonly double Walk, Dash, Crouch, Jump, Gravity, CameraDistance, FieldOfView, ScopeZoom;
 
@@ -125,6 +125,9 @@ namespace Soul
             }
             Soul = new SoulRules(values);
             ContactLoss = (int)values["contactLoss"];
+            double grace = values["practiceGraceSeconds"];
+            if (grace > 10) throw new InvalidDataException("Invalid practice warmup");
+            PracticeGraceTicks = (int)Math.Ceiling(grace / Motor.Step);
             if (ContactLoss < 1 || ContactLoss > 100) throw new InvalidDataException("Invalid contact loss");
             Walk = values["walk"];
             Dash = values["dash"];

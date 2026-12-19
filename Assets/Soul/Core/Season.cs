@@ -78,6 +78,8 @@ namespace Soul
     {
         public string identity, name, controls;
         public int id, layout, clan, invitation, wins, exits;
+        public int outfit;
+        public bool tutorialDone;
         public long suspendedUntil;
         public Standing standing = new Standing();
         public List<Played> history = new List<Played>();
@@ -98,13 +100,17 @@ namespace Soul
         public List<Clan> clans = new List<Clan>();
         public int nextClan = 1;
 
-        public Account Login(string identity, int layout, string controls)
+        public Account Login(string identity, int layout, string controls, int outfit = 0, bool tutorialDone = false)
         {
             var found = accounts.Find(a => a.identity == identity);
-            if (found != null) return found;
+            if (found != null)
+            {
+                found.tutorialDone |= tutorialDone;
+                return found;
+            }
             int id = 1001 + accounts.Count;
             var account = new Account { identity = identity, name = "SOUL" + id, id = id,
-                layout = layout, controls = controls };
+                layout = layout, controls = controls, outfit = outfit, tutorialDone = tutorialDone };
             accounts.Add(account);
             return account;
         }

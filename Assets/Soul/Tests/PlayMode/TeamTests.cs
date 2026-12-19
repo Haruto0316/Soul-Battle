@@ -49,13 +49,13 @@ namespace Soul.Tests
         {
             Guid token = Guid.NewGuid();
             var bytes = new DataStreamWriter(64,Allocator.Temp);
-            RoomWire.WriteHello(ref bytes,"123456",token,4,Loadout.Initial,51);
+            RoomWire.WriteHello(ref bytes,"123456",token,4,Loadout.Initial,51,1234,true);
             bool Accepted(int expected)
             {
                 var data = new DataStreamReader(bytes.AsNativeArray());
                 Assert.AreEqual(RoomWire.Hello,data.ReadByte());
-                return RoomWire.Accept(ref data,"123456",expected,out Guid session,out byte profile,out int layout)
-                    && session == token && profile == 4 && layout == Loadout.Initial;
+                return RoomWire.Accept(ref data,"123456",expected,out Guid session,out byte profile,out int layout,out int outfit,out bool taught)
+                    && session == token && outfit == 1234 && taught && profile == 4 && layout == Loadout.Initial;
             }
             Assert.IsFalse(Accepted(0));
             Assert.IsFalse(Accepted(50));

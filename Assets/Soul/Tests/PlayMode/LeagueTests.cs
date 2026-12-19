@@ -169,7 +169,7 @@ namespace Soul.Tests
             Assert.IsNull(PlayerKey.Verify(Guid.NewGuid(),session,proof));
             Assert.IsNull(PlayerKey.Verify(nonce,Guid.NewGuid(),proof));
             const ushort port = 18006;
-            RoomSession NewRoom() => new RoomSession(new Trial(tune,new Controls(),code:2),port);
+            RoomSession NewRoom(int outfit = 0) => new RoomSession(new Trial(tune,new Controls(),code:2) { Outfit = outfit, TutorialDone = outfit != 0 },port);
             using var server = NewRoom();
             var clients = new RoomSession[12];
             IEnumerator Wait(Func<bool> check)
@@ -189,7 +189,7 @@ namespace Soul.Tests
                 server.Open(true,false,dedicated:true);
                 for (int i = 0; i < 12; i++)
                 {
-                    clients[i] = NewRoom();
+                    clients[i] = NewRoom(31+i);
                     clients[i].Open(false,false,server.Code);
                 }
                 yield return Wait(() => clients.All(c => c.Ready && c.Ranked));
@@ -273,6 +273,8 @@ namespace Soul.Tests
                 fresh.Request(LeagueOp.Login,"",keys[0]);
                 yield return Wait(() => fresh.Card != null);
                 Assert.AreEqual(accountId,fresh.Card.id);
+                Assert.AreEqual(31,fresh.Card.outfit);
+                Assert.IsTrue(fresh.Card.tutorialDone);
                 Assert.AreEqual(rp,fresh.Card.rp);
                 Assert.AreEqual("KAZE",fresh.Card.name);
                 Assert.IsTrue(fresh.Card.leader);

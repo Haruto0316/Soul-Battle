@@ -525,6 +525,16 @@ static class Checks
         Check(Array.TrueForAll(p[0].Match.Broken, word => word == 0) && p[0].Body.Remaining == 1000 && p[0].Match.Score(0) == 0, "clean rematch");
         p = CityPlayers(4);
         round = p[0].Match;
+        p[0].Player.ApplyPose(new V(0,0,-1),default(V),0,true,false,false);
+        p[1].Player.ApplyPose(new V(0,0,3),default(V),0,true,false,false);
+        for (int step = 0; step < tune.PracticeGraceTicks; step++)
+        {
+            round.PracticeStep(p[1]);
+            round.Tick(p);
+        }
+        Check(p[1].Powers.Hands[1].Serial == 0, "no NPC shots during practice warmup");
+        p = CityPlayers(4);
+        round = p[0].Match;
         for (int step = 0; step < CityMatch.Duration && !round.Finished; step++)
         {
             p[0].Advance(Motor.Step);

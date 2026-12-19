@@ -10,7 +10,7 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4, Leave = 5, Voice = 6, BlockVoice = 7, Report = 8;
-        public const uint Protocol = 0x534f550b;
+        public const uint Protocol = 0x534f550c;
         public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 8 + 19 + 8 * District.DamageWords;
 
         public static void WriteMatch(ref DataStreamWriter w, CityMatch match)
@@ -55,7 +55,7 @@ namespace Soul
             return true;
         }
 
-        public static void WriteHello(ref DataStreamWriter w, string code, Guid session, byte profile, int layout, int round)
+        public static void WriteHello(ref DataStreamWriter w, string code, Guid session, byte profile, int layout, int round, int outfit, bool tutorialDone)
         {
             w.WriteByte(Hello);
             w.WriteUInt(Protocol);
@@ -63,21 +63,27 @@ namespace Soul
             foreach (byte value in session.ToByteArray()) w.WriteByte(value);
             w.WriteByte(profile);
             w.WriteInt(layout);
+            w.WriteUShort((ushort)(outfit | (tutorialDone ? 0x8000 : 0)));
             foreach (char c in code) w.WriteByte((byte)c);
         }
 
-        public static bool Accept(ref DataStreamReader r, string code, int round, out Guid session, out byte profile, out int layout)
+        public static bool Accept(ref DataStreamReader r, string code, int round, out Guid session, out byte profile, out int layout, out int outfit, out bool tutorialDone)
         {
-            layout = 0;
+            outfit = layout = 0;
+            tutorialDone = false;
             session = default;
             profile = 0;
-            if (r.Length != 30 + code.Length || r.ReadUInt() != Protocol || r.ReadInt() != round) return false;
+            if (r.Length != 32 + code.Length || r.ReadUInt() != Protocol || r.ReadInt() != round) return false;
             byte[] token = new byte[16];
             for (int i = 0; i < token.Length; i++) token[i] = r.ReadByte();
             session = new Guid(token);
             if (session == Guid.Empty) return false;
             profile = r.ReadByte();
             layout = r.ReadInt();
+            ushort style = r.ReadUShort();
+            tutorialDone = (style & 0x8000) != 0;
+            outfit = style & 0x7fff;
+            if (!Costume.Valid(outfit)) return false;
             if (profile == 0 || profile > Aptitude.Patterns || !Loadout.Valid(layout)) return false;
             foreach (char c in code) if (r.ReadByte() != c) return false;
             return true;
@@ -190,7 +196,9 @@ namespace Soul
             WriteVector(ref w, p.Velocity);
             w.WriteFloat((float)p.Yaw);
             w.WriteFloat((float)p.Pitch);
-            w.WriteFloat((float)p.Stride);
+            // Only the phase of the gait is visible. Reuse two bytes for appearance.
+            w.WriteUShort((ushort)((p.Stride % (2*Math.PI)) * (65536/(2*Math.PI))));
+            w.WriteUShort((ushort)trial.Outfit);
             w.WriteByte((byte)((p.Grounded ? 1 : 0) | (p.Low ? 2 : 0) | (p.Running ? 4 : 0)));
             w.WriteByte((byte)trial.Stage);
             w.WriteFloat((float)trial.Time);
@@ -204,11 +212,15 @@ namespace Soul
                 !trial.Body.ApplySnapshot(r.ReadUShort(), r.ReadUShort(), r.ReadUShort(), r.ReadUShort())) return false;
             if (!own) trial.Aspect = aspect;
             V position = ReadVector(ref r), velocity = ReadVector(ref r);
-            float yaw = r.ReadFloat(), pitch = r.ReadFloat(), stride = r.ReadFloat();
+            float yaw = r.ReadFloat(), pitch = r.ReadFloat();
+            double stride = r.ReadUShort() * (2*Math.PI/65536);
+            int outfit = r.ReadUShort();
+            if (!Costume.Valid(outfit) || (own && outfit != trial.Outfit)) return false;
+            trial.Outfit = outfit;
             byte flags = r.ReadByte(), stage = r.ReadByte();
             float time = r.ReadFloat();
             if (!(position.Length < 105 && velocity.Length < 120 && Math.Abs(yaw) <= 6.29f &&
-                Math.Abs(pitch) < 2 && stride >= 0 && stride < 1e9f && time >= 0 && time < 1e8f) ||
+                Math.Abs(pitch) < 2 && time >= 0 && time < 1e8f) ||
                 stage > 3 || flags > 7) return false;
             if (!own) trial.Player.Aim(yaw, pitch);
             trial.Player.ApplyPose(position, velocity, stride, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);

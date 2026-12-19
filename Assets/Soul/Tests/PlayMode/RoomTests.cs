@@ -55,6 +55,8 @@ namespace Soul.Tests
             first.Diagnose(2);
             second.Diagnose(3);
             second.Equip(Loadout.Configure(Loadout.Configure(Loadout.Initial, 1, 4), 4, 3));
+            first.Outfit = 1543;
+            second.Outfit = 721;
             using var host = new RoomSession(first, 17986);
             using var guest = new RoomSession(second, 17986);
             host.Open(true, false);
@@ -62,6 +64,8 @@ namespace Soul.Tests
             yield return Pump(host, guest, () => guest.Ready);
             Assert.AreEqual(80, host.Player(1).Powers.Slots[4].Amount);
             Assert.AreEqual(7, host.Player(1).Powers.Slots[1].Def.Range);
+            Assert.AreEqual(721,host.Player(1).Outfit);
+            Assert.AreEqual(1543,guest.Player(0).Outfit);
             foreach (string key in new[] { "D2", "Mouse1" })
             {
                 second.Keyboard.Press(key, second.Bindings);

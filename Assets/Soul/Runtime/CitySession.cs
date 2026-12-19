@@ -17,7 +17,7 @@ namespace Soul
             Self = 0;
             players[0] = local;
             for (int i = 1; i < Count; i++)
-                players[i] = new Trial(local.Tune, new Controls(), code: 2);
+                players[i] = new Trial(local.Tune, new Controls(), code: 2) { Outfit = i*473 };
             for (int i = 0; i < Count; i++) players[i].JoinField(players);
             StartMatch();
         }

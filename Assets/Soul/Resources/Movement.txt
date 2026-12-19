@@ -25,3 +25,6 @@ brokenView=0.8
 
 # City match provisional SOUL loss per unabsorbed effect point
 contactLoss=4
+
+# Solo practice only. NPCs move before they start firing.
+practiceGraceSeconds=3

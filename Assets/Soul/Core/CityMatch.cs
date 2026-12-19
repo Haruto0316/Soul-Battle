@@ -184,13 +184,14 @@ namespace Soul
                 if (d.Length < best) { best = d.Length; delta = d; }
             }
             if (best == double.MaxValue) return;
-            int phase = Duration - Remaining + 37 * bot.Seat;
+            int elapsed = Duration - Remaining;
+            int phase = elapsed + 37 * bot.Seat;
             double yaw = Math.Atan2(delta.X, delta.Z) - Math.Asin(Math.Min(.95,.62/Math.Max(best,.7)));
             motor.Aim(yaw, -Math.Asin(delta.Unit.Y));
             bot.Advance(Motor.Step, new InputFrame {
                 Forward = best > 6 ? 1 : 0, Side = best < 6 || motor.Speed < 1 ? (phase/180%2 == 0 ? 1 : -1) : 0,
                 Jump = phase % 133 == 0 && best > 6,
-                Actions = (byte)((best < 17 || motor.Speed < 1) && phase % 155 == 0 ? 32 : 0)
+                Actions = (byte)(elapsed >= bot.Tune.PracticeGraceTicks && (best < 17 || motor.Speed < 1) && phase % 155 == 0 ? 32 : 0)
             });
         }
     }

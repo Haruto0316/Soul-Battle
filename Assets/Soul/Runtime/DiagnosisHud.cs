@@ -80,7 +80,7 @@ namespace Soul
                 Metrics(result, 108, 240);
                 Text(108, 419, 570, 41, Benefits[(int)result.Ability], 22, Mint);
                 Text(108, 462, 570, 38, Effects[(int)result.Ability], 17);
-                Button(Start, "コースへ進む      /      Enter", true, 20);
+                Button(Start,trial.TutorialDone ? "ホームへ      /      Enter" : "チュートリアルへ      /      Enter",true,20);
                 return;
             }
             Button(HintToggle, "ヒント   " + (hints ? "ON" : "OFF") + "    /    H", false, 15);

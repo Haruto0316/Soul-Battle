@@ -295,7 +295,7 @@ namespace Soul
                 if (type == EventType.Connect && !Host &&
                     driver.BeginSend(reliable, server, out var hello) == 0)
                 {
-                    WriteHello(ref hello, Code, session, local.Profile.Code, local.Powers.Layout, match?.Seed ?? 0);
+                    WriteHello(ref hello, Code, session, local.Profile.Code, local.Powers.Layout, match?.Seed ?? 0, local.Outfit, local.TutorialDone);
                     Send(ref hello);
                 }
             }
@@ -361,8 +361,8 @@ namespace Soul
                 return;
             }
             if (!pending.ContainsKey(c) || kind != Hello) return;
-            if (!Ready || !Accept(ref data, Code, match?.Seed ?? 0, out Guid id, out byte profile, out int layout) ||
-                !Admit(c, id, profile, layout, now))
+            if (!Ready || !Accept(ref data, Code, match?.Seed ?? 0, out Guid id, out byte profile, out int layout, out int outfit, out bool taught) ||
+                !Admit(c, id, profile, layout, outfit, taught, now))
             {
                 if (driver.BeginSend(reliable, c, out var decline) == 0)
                 {

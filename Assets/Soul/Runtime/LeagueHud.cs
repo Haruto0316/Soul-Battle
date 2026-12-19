@@ -67,10 +67,13 @@ namespace Soul
             else if (LeagueButton(3).Contains(mouse))
             {
                 if (prior != "restore") { confirm = "restore"; return; }
-                if (!Loadout.Valid(card.layout)) return;
+                if (!Loadout.Valid(card.layout) || !Costume.Valid(card.outfit)) return;
                 LeagueOpen = false;
                 room.Stop();
                 trial.Equip(card.layout);
+                trial.Outfit = card.outfit;
+                trial.TutorialDone |= card.tutorialDone;
+                SaveLook();
                 trial.Bindings = Controls.Parse(card.controls);
                 PlayerPrefs.SetInt(EquipmentKey,card.layout);
             }
@@ -104,7 +107,7 @@ namespace Soul
             if (a == null)
             {
                 Text(160,216,960,52,"この PC のアカウント鍵でログイン",25,Paper,TextAnchor.MiddleCenter);
-                Text(160,280,960,38,"初回は鍵を作成し、現在の装備と操作設定をこのサーバーに保存します。",17,Muted,TextAnchor.MiddleCenter);
+                Text(160,280,960,38,"初回は鍵を作成し、現在の装備・外見と操作設定をこのサーバーに保存します。",17,Muted,TextAnchor.MiddleCenter);
                 Text(160,320,960,38,"別の PC では同じ鍵が必要です。鍵は他の人に渡さないでください。",17,Muted,TextAnchor.MiddleCenter);
                 Button(Access,"鍵を使ってログイン   /   初回登録",true,19);
             }
@@ -127,8 +130,8 @@ namespace Soul
                 {
                     Button(LeagueButton(0),"個人ランク戦に参加",true,16);
                     Button(LeagueButton(1),"クラン戦に参加",false,16);
-                    Button(LeagueButton(2),"今の装備・設定を保存",false,15);
-                    Button(LeagueButton(3),confirm == "restore" ? "もう一度押して復元・退出" : "装備・設定を復元して退出",confirm == "restore",15);
+                    Button(LeagueButton(2),"装備・外見・設定を保存",false,15);
+                    Button(LeagueButton(3),confirm == "restore" ? "もう一度押して復元・退出" : "装備・外見・設定を復元して退出",confirm == "restore",15);
                     if (a.clan != 0 || a.invitation != 0)
                         Button(LeagueButton(4),a.clan == 0 ? "招待を承認" : confirm == "leave" ?
                             "もう一度押して脱退" : "クランを脱退",confirm == "leave",15);

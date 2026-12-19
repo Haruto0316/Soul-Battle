@@ -26,6 +26,7 @@ namespace Soul
             var trial = app.Game;
             bool host = code == "host";
             app.BeginCourse(host ? (byte)2 : (byte)84);
+            trial.Outfit = host ? 711 : 1712;
             int guestLayout = Loadout.Replace(Loadout.Initial, 0, Ability.Scorpion);
             trial.Equip(host ? Loadout.Initial : Loadout.Configure(Loadout.Configure(guestLayout, 1, 4), 4, 3));
             bool advertised = false, moving = false, verified = false;
@@ -51,6 +52,7 @@ namespace Soul
                 }
                 if (!verified && moving && network.Count == 2 &&
                     network.Player(0).Profile.Code == 2 && network.Player(1).Profile.Code == 84 &&
+                    network.Player(0).Outfit == 711 && network.Player(1).Outfit == 1712 &&
                     network.Player(0).Powers.Slots[0].Active && network.Player(1).Powers.Hands[0].Wide &&
                     network.Player(1).Powers.Slots[1].Def.Range == 7 && network.Player(1).Powers.Slots[4].Amount == 80 &&
                     network.Player(1).Body.Remaining == network.Player(1).Profile.Maximum - 4 &&

@@ -37,7 +37,6 @@ namespace Soul
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             for (int i = 0; i < flashes.Length; i++) flashes[i] = new Flash();
             if (Application.isBatchMode) return;
-            view.gameObject.AddComponent<AudioListener>();
             sound = go.AddComponent<AudioSource>();
             sound.playOnAwake = false;
             for (int i = 0; i < tones.Length; i++)

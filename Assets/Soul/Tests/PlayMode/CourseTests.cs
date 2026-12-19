@@ -201,6 +201,118 @@ namespace Soul.Tests
             yield return null;
         }
 
+        [Test]
+        public void EveryCostumeRoundTripsAndOnlyChangesAppearance()
+        {
+            var game = course.Game;
+            int max = game.Body.Remaining;
+            double speed = game.Body.SpeedFactor, height = game.Player.Height;
+            for (int code=0; code<Costume.Count; code++)
+            {
+                game.Outfit = code;
+                int rebuilt = 0;
+                for (int row=0; row<6; row++)
+                    rebuilt = Costume.Set(rebuilt,row,Costume.Get(code,row));
+                Assert.AreEqual(code,rebuilt);
+                Assert.AreEqual(max,game.Body.Remaining);
+                Assert.AreEqual(speed,game.Body.SpeedFactor);
+                Assert.AreEqual(height,game.Player.Height);
+            }
+            Assert.IsFalse(Costume.Valid(-1));
+            Assert.IsFalse(Costume.Valid(Costume.Count));
+        }
+
+        [Test]
+        public void ThemeHasAudioAndHeadroom()
+        {
+            var samples = CourseSound.Theme();
+            float peak = 0;
+            foreach (float value in samples) peak = Mathf.Max(peak,Mathf.Abs(value));
+            Assert.That(peak,Is.InRange(.1f,.999f));
+        }
+
+        [UnityTest]
+        public IEnumerator CostumePreviewSaveCancelAndTrainingReplay()
+        {
+            string look = CourseHud.LookKey, taught = CourseHud.TrainingKey;
+            int oldLook = PlayerPrefs.GetInt(look,-1), oldGuide = PlayerPrefs.GetInt(taught,-1);
+            string oldKeys = PlayerPrefs.GetString("controls.v1");
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                var game = course.Game;
+                var hud = course.Hud;
+                game.Outfit = 0;
+                game.TutorialDone = false;
+                yield return Tap(keyboard,Key.Escape);
+                yield return Click(mouse,680,566);
+                Assert.IsTrue(hud.Dressing);
+                var head = course.transform.Find("Runner/Jacket/Portrait").GetComponent<MeshFilter>();
+                var original = head.sharedMesh;
+                yield return Click(mouse,550,254);
+                yield return Click(mouse,311,324);
+                Assert.AreEqual(8,hud.OutfitDraft);
+                Assert.AreEqual(0,game.Outfit);
+                Assert.AreSame(original,head.sharedMesh);
+                yield return Tap(keyboard,Key.Space);
+                Assert.IsTrue(hud.CloseUp);
+                yield return Tap(keyboard,Key.Escape);
+                Assert.AreEqual(0,game.Outfit);
+                Assert.IsTrue(hud.Home);
+                yield return Click(mouse,425,448);
+                yield return Click(mouse,550,254);
+                yield return Click(mouse,440,602);
+                Assert.AreEqual(2,game.Outfit);
+                game.Outfit = 0;
+                hud.LoadLook();
+                Assert.AreEqual(2,game.Outfit);
+                int layout = Loadout.Configure(Loadout.Initial,4,3);
+                game.Equip(layout);
+                game.Pause(true);
+                yield return Click(mouse,211,517);
+                Assert.AreEqual(0,hud.Lesson);
+                Assert.AreEqual(Loadout.Initial,game.Powers.Layout);
+                game.Player.Aim(.2,.1);
+                hud.CheckGuide();
+                void Step(InputFrame input)
+                {
+                    game.Advance(Motor.Step,input);
+                    hud.CheckGuide();
+                }
+                Step(new InputFrame { Forward=1 });
+                Step(new InputFrame { Forward=1, Dash=true });
+                Step(new InputFrame { Jump=true });
+                Step(new InputFrame { Crouch=true });
+                Step(new InputFrame { Actions=8 });
+                Step(new InputFrame { Actions=2 });
+                Step(new InputFrame { Actions=32 });
+                Step(new InputFrame { Actions=64 });
+                Assert.AreEqual(9,hud.Lesson);
+                Assert.IsTrue(game.Paused);
+                for (int i=0; i<3; i++) yield return Tap(keyboard,Key.Enter);
+                Assert.IsTrue(hud.Home);
+                Assert.IsTrue(game.TutorialDone);
+                Assert.AreEqual(1,PlayerPrefs.GetInt(taught));
+                Assert.AreEqual(layout,game.Powers.Layout);
+                yield return Click(mouse,211,517);
+                Assert.AreEqual(0,hud.Lesson);
+                yield return Tap(keyboard,Key.Escape);
+                Assert.AreEqual(-1,hud.Lesson);
+                Assert.AreEqual(layout,game.Powers.Layout);
+                Assert.IsTrue(game.TutorialDone);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.RemoveDevice(keyboard);
+                if (oldLook < 0) PlayerPrefs.DeleteKey(look); else PlayerPrefs.SetInt(look,oldLook);
+                if (oldGuide < 0) PlayerPrefs.DeleteKey(taught); else PlayerPrefs.SetInt(taught,oldGuide);
+                if (oldKeys == "") PlayerPrefs.DeleteKey("controls.v1"); else PlayerPrefs.SetString("controls.v1",oldKeys);
+                PlayerPrefs.Save();
+            }
+        }
+
         [UnityTest]
         public IEnumerator AnswerAtLaunchInspectAndReload()
         {
@@ -220,8 +332,11 @@ namespace Soul.Tests
                 Assert.IsTrue(game.Paused);
                 yield return Tap(keyboard, Key.Escape);
                 Assert.IsTrue(game.Paused);
+                Assert.IsTrue(course.Hud.Title);
+                yield return Tap(keyboard,Key.Enter);
                 yield return Click(mouse, 546, 110);
                 Assert.AreEqual(1 - savedHints, PlayerPrefs.GetInt(hint));
+                game.TutorialDone = false;
                 yield return Click(mouse, 298, 376);
                 yield return Tap(keyboard, Key.Digit2);
                 yield return Tap(keyboard, Key.Digit1);

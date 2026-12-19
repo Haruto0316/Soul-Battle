@@ -21,7 +21,8 @@ namespace Soul
         public int id, tier, rp, played, top, queue, waiting, clan, invitation, layout, page;
         public string name, title, status, controls, summary;
         public string[] lines;
-        public bool more, leader;
+        public bool more, leader, tutorialDone;
+        public int outfit;
     }
 
     public sealed partial class RoomSession
@@ -227,7 +228,7 @@ namespace Soul
                         return;
                     }
                     string prefs = Controls.Parse(Encoding.UTF8.GetString(bytes,512,bytes.Length-512)).Serialize();
-                    users[id] = season.Login(identity,players[id].Powers.Layout,prefs);
+                    users[id] = season.Login(identity,players[id].Powers.Layout,prefs,players[id].Outfit,players[id].TutorialDone);
                     tabs[id] = LeagueOp.Home;
                     store.Save();
                     Reply(c,id,"ログインしました");
@@ -273,6 +274,7 @@ namespace Soul
                     case LeagueOp.LeaveClan: changed = season.Leave(user); break;
                     case LeagueOp.Backup:
                         user.layout = players[id].Powers.Layout;
+                        user.outfit = players[id].Outfit;
                         user.controls = Controls.Parse(value).Serialize();
                         changed = true;
                         break;
@@ -305,6 +307,8 @@ namespace Soul
                 card.clan = a.clan;
                 card.invitation = a.invitation;
                 card.layout = a.layout;
+                card.outfit = a.outfit;
+                card.tutorialDone = a.tutorialDone;
                 card.controls = a.controls;
                 card.summary = rules.Label(card.tier);
                 card.page = pages[id];
@@ -341,7 +345,7 @@ namespace Soul
                             $"個人セット    {card.played} / 3 戦      2 位以内 {card.top} 回",
                             "所属    " + (clan?.name ?? "なし"),
                             "招待    " + (invitation?.name ?? "なし"),
-                            $"保存した左手    {LoadoutName(a.layout)}"
+                            $"保存した外見    {a.outfit+1:D4}      チュートリアル    {(a.tutorialDone ? "完了" : "未完了")}"
                         };
                         break;
                 }
@@ -352,7 +356,5 @@ namespace Soul
             Respond(c,0,Encoding.UTF8.GetBytes(JsonUtility.ToJson(card)));
         }
 
-        string LoadoutName(int layout) => string.Join("   /   ",Enumerable.Range(0,3)
-            .Select(i => local.Tune.Abilities.Equipped(layout,i).Name));
     }
 }
