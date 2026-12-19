@@ -10,12 +10,13 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4, Leave = 5, Voice = 6, BlockVoice = 7, Report = 8;
-        public const uint Protocol = 0x534f550a;
-        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 8 + 15 + 8 * District.DamageWords;
+        public const uint Protocol = 0x534f550b;
+        public const int PoseBytes = 92, ControlBytes = 34, HeaderBytes = 8 + 19 + 8 * District.DamageWords;
 
         public static void WriteMatch(ref DataStreamWriter w, CityMatch match)
         {
             w.WriteInt(match?.Seed ?? 0);
+            w.WriteInt(match?.Plan ?? -1);
             w.WriteUShort((ushort)(match?.Participants ?? 0));
             w.WriteUShort((ushort)(match?.Remaining ?? 0));
             w.WriteUShort((ushort)(match?.Alive ?? 0));
@@ -26,7 +27,7 @@ namespace Soul
 
         public static bool ReadMatch(ref DataStreamReader r, ref CityMatch match, int self)
         {
-            int seed = r.ReadInt(), participants = r.ReadUShort(), ticks = r.ReadUShort(), alive = r.ReadUShort();
+            int seed = r.ReadInt(), plan = r.ReadInt(), participants = r.ReadUShort(), ticks = r.ReadUShort(), alive = r.ReadUShort();
             var broken = new ulong[District.DamageWords];
             for (int i = 0; i < broken.Length; i++) broken[i] = r.ReadULong();
             int done = r.ReadByte();
@@ -38,7 +39,9 @@ namespace Soul
             }
             if (seed < 0 || done > 1 || participants >= 4096 || (participants & (participants - 1)) == 0 ||
                 (participants & (1 << self)) == 0) return false;
-            if (match == null || seed != match.Seed) match = new CityMatch(seed, participants);
+            if (!CityMatch.ValidPlan(participants,plan)) return false;
+            if (match == null || seed != match.Seed) match = new CityMatch(seed, participants,plan);
+            if (match.Plan != plan) return false;
             if (match.Participants != participants || !match.Apply(ticks, alive, broken, done == 1)) return false;
             for (int i = 0; i < 4; i++) match.Kills[i] = r.ReadByte();
             return true;

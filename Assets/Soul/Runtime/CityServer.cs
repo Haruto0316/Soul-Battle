@@ -20,8 +20,9 @@ namespace Soul
             bool probe = Array.IndexOf(args,"-cityTest") >= 0;
             bool full = Array.IndexOf(args,"-fullMatch") >= 0;
             bool relay = Array.IndexOf(args,"-cityRelay") >= 0;
+            bool ranked = !probe && Array.IndexOf(args,"-ranked") >= 0;
             owner.enabled = false;
-            if (serve) owner.StartCoroutine(Run(Serve(tune, relay, probe, full)));
+            if (serve) owner.StartCoroutine(Run(Serve(tune, relay, probe, full, ranked)));
             else if (load+1 < args.Length) owner.StartCoroutine(Run(Load(tune, args[load+1], full)));
             else Application.Quit(1);
             return true;
@@ -49,9 +50,10 @@ namespace Soul
 
         static double Now => Time.realtimeSinceStartupAsDouble;
 
-        static IEnumerator Serve(Tuning tune, bool relay, bool probe, bool full)
+        static IEnumerator Serve(Tuning tune, bool relay, bool probe, bool full, bool ranked)
         {
             using var host = new RoomSession(new Trial(tune, new Controls(), code: 2));
+            if (ranked) host.EnableLeague(System.IO.Path.Combine(Application.persistentDataPath,"League"));
             host.Open(true,relay, profile: "city-server", dedicated: true);
             double until = Now + (full ? 800 : 150);
             double start = 0, finish = 0;
@@ -71,6 +73,7 @@ namespace Soul
                 {
                     if (host.Connected != RoomWire.Capacity) continue;
                     host.StartMatch();
+                    if (host.Match == null) continue;
                     start = Now;
                     finish = 0;
                     Debug.Log("CITY_START seats=12 teams=" + host.Match.Teams);

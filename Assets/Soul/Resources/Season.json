@@ -1,0 +1,13 @@
+{
+    "names": ["ルーキー", "ブロンズ", "シルバー", "ゴールド", "エメラルド", "ダイヤ", "エリート"],
+    "promotion": 100,
+    "afterDrop": 75,
+    "winBase": 20,
+    "lossBase": 20,
+    "minDelta": 10,
+    "maxDelta": 40,
+    "penalty": 10,
+    "suspensionSeconds": 60,
+    "certification": 10,
+    "spread": 20
+}

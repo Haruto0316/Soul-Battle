@@ -20,12 +20,16 @@ namespace Soul
         public int Team(int seat) { return team[seat]; }
         public V Spawn(int seat) { return starts[seat]; }
 
-        public CityMatch(int seed, int participants)
+        // Two bits per seat. A negative plan keeps the ordinary rotating assignment.
+        public readonly int Plan;
+        public CityMatch(int seed, int participants, int plan = -1)
         {
             int count = 0;
             for (int i = 0; i < 12; i++) if ((participants & (1 << i)) != 0) count++;
             if (seed <= 0 || count < 2 || participants < 0 || participants >= 4096)
                 throw new ArgumentException("Invalid city match");
+            if (!ValidPlan(participants,plan)) throw new ArgumentException("Invalid team plan");
+            Plan = plan;
             Seed = seed;
             Participants = Alive = participants;
             Teams = Math.Max(2, (count+2)/3);
@@ -38,12 +42,25 @@ namespace Soul
             {
                 team[i] = -1;
                 if ((participants & (1 << i)) == 0) continue;
-                team[i] = assigned++ % Teams;
+                team[i] = plan < 0 ? assigned++ % Teams : (plan >> (2*i)) & 3;
                 int index = random.Next(options.Count);
                 starts[i] = options[index];
                 options.RemoveAt(index);
             }
             Rebuild();
+        }
+
+        public static bool ValidPlan(int participants, int plan)
+        {
+            if (plan == -1) return true;
+            if (plan < 0 || plan > 0xffffff || participants != 4095) return false;
+            for (int side = 0; side < 4; side++)
+            {
+                int members = 0;
+                for (int i = 0; i < 12; i++) if (((plan >> (2*i)) & 3) == side) members++;
+                if (members != 3) return false;
+            }
+            return true;
         }
 
         public int Survivors(int side)

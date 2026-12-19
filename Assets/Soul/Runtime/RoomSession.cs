@@ -196,6 +196,7 @@ namespace Soul
                 driver = default;
             }
             peers.Clear();
+            CloseLeague();
             profiles.Clear();
             reserved.Clear();
             identities.Clear();
@@ -353,7 +354,8 @@ namespace Soul
             byte kind = data.ReadByte();
             if (peers.TryGetValue(c, out var existing))
             {
-                if (kind == Leave) Release(c, now, true);
+                if (kind == LeagueRequest && store != null) HandleLeague(c,existing.Id,ref data,now);
+                else if (kind == Leave) Release(c, now, true);
                 else if (kind == Control && match?.Finished != true) existing.Receive(ref data, now);
                 else ReceiveTeam(kind, existing.Id, ref data, now);
                 return;
@@ -378,7 +380,7 @@ namespace Soul
             writer.WriteByte(Roster);
             writer.WriteUInt(sequence);
             writer.WriteByte(id);
-            writer.WriteByte((byte)(Count | (Dedicated ? 128 : 0)));
+            writer.WriteByte((byte)(Count | (Dedicated ? 128 : 0) | (Ranked ? 64 : 0)));
             writer.WriteByte(players[id].Impact);
             WriteMatch(ref writer, match);
             for (int i = 0; i < Capacity; i++)
@@ -391,17 +393,20 @@ namespace Soul
             if (data.Length == 0) return;
             byte kind = data.ReadByte();
             if (kind == Refused) { Stop("コード相違、満員、試合中のいずれかです"); return; }
+            if (kind == LeagueResponse && Ready && Ranked) { ReadLeague(ref data); return; }
             if (kind == Voice && Ready && !Reconnecting) { ReceiveTeam(kind, -1, ref data, now); return; }
             if (kind != Roster || data.Length < HeaderBytes) return;
             uint next = data.ReadUInt();
             int self = data.ReadByte(), count = data.ReadByte();
             bool dedicated = (count & 128) != 0;
-            count &= 127;
+            bool ranked = dedicated && (count & 64) != 0;
+            count &= 63;
             if (next <= received || count < 1 || count > Capacity || (!dedicated && self == 0) || self >= Capacity ||
                 (Ready && self != Self) || data.Length != HeaderBytes + count * PoseBytes) return;
             byte impact = data.ReadByte();
             if ((impact & 7) > (int)ImpactKind.Structure) return;
             Dedicated = dedicated;
+            Ranked = ranked;
             if (!Ready) { Self = self; Enter(); }
             var previous = match;
             if (!ReadMatch(ref data, ref match, self)) { Stop("試合情報が不正です"); return; }

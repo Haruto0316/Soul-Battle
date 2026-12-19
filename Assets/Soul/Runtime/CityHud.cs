@@ -13,7 +13,7 @@ namespace Soul
         public void MatchChanged()
         {
             CancelBinding();
-            voicePanel = false;
+            voicePanel = LeagueOpen = false;
             rooms = Inspecting = Equipping = false;
         }
 
@@ -55,7 +55,9 @@ namespace Soul
                     Text(875, y, 126, 56, $"{match.Score(i)} pt", 22, Colors[i], TextAnchor.MiddleRight);
                     y += 63;
                 }
-            if (!room.Host) Text(256, 504, 768, 34, room.Dedicated ? "このまま待つと次の試合に参加します。" : "ホストが結果を閉じると全員でコースに戻ります。", 15, Muted, TextAnchor.MiddleCenter);
+            if (room.Ranked && room.Card != null)
+                Text(256,504,768,34,$"{room.Card.summary}    {room.Card.rp} RP    /    個人セット {room.Card.played} / 3 戦    /    まもなく待機室に戻ります",15,Mint,TextAnchor.MiddleCenter);
+            else if (!room.Host) Text(256, 504, 768, 34, room.Dedicated ? "このまま待つと次の試合に参加します。" : "ホストが結果を閉じると全員でコースに戻ります。", 15, Muted, TextAnchor.MiddleCenter);
             Button(DoneButton, room.Host ? "練習コースへ戻る" : "ルームを退出する", true, 18);
         }
 
@@ -71,7 +73,7 @@ namespace Soul
                 seconds <= 30 ? Orange : Paper, TextAnchor.MiddleCenter);
             RectFill(32, 30, 252, 92, Ink, .94f);
             RectFill(32, 30, 4, 92, Colors[side]);
-            Text(51, 38, 221, 26, "TIDE SQUARE    /    " + (room.Solo ? "練習" : "CUSTOM"), 14, Colors[side]);
+            Text(51, 38, 221, 26, "TIDE SQUARE    /    " + (room.Ranked ? "RANKED" : room.Solo ? "練習" : "CUSTOM"), 14, Colors[side]);
             Text(51, 66, 160, 43, $"チーム {Squads[side]}", 23);
             Text(166, 66, 99, 43, $"{match.Score(side)} pt", 22, Colors[side], TextAnchor.MiddleRight);
             float row = 129;

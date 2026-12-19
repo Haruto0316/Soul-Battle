@@ -71,6 +71,7 @@ namespace Soul
 
         void Drop(Seat seat)
         {
+            LeagueDeparture(seat.Id);
             identities.Remove(seat.Id);
             players[seat.Id] = null;
             Count--;

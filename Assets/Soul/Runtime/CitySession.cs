@@ -28,8 +28,10 @@ namespace Soul
             int participants = 0;
             for (int i = 0; i < players.Length; i++)
                 if (players[i] != null) participants |= 1 << i;
+            int plan = -1;
+            if (Ranked && !PrepareLeague(out plan)) return;
             ResetTeam();
-            match = new CityMatch(UnityEngine.Random.Range(1, int.MaxValue), participants);
+            match = new CityMatch(UnityEngine.Random.Range(1, int.MaxValue), participants, plan);
             accumulator = 0;
             for (int i = 0; i < players.Length; i++) players[i]?.SetMatch(match, i);
             foreach (var seat in peers.Values) seat.ClearInput();
@@ -40,6 +42,7 @@ namespace Soul
             if (match == null || !Host || !match.Finished) return;
             if (Solo) { Stop(); local.Pause(false); return; }
             ExpireSeats(double.PositiveInfinity);
+            ClearRound();
             match = null;
             accumulator = 0;
             local.Pause(false);
@@ -66,6 +69,7 @@ namespace Soul
                 else foreach (var seat in peers.Values) seat.Tick(now, tuning.inputTimeoutSeconds);
                 match.Tick(players);
                 if (!match.Finished) continue;
+                if (Ranked) SaveResult();
                 // The score and survivor mask remain frozen while the lobby bodies are restored.
                 foreach (var seat in peers.Values) seat.ClearInput();
                 foreach (var player in players)

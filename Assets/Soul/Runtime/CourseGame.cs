@@ -51,12 +51,13 @@ namespace Soul
             hud = new CourseHud(Game, Room, View);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             bool teamPreview = Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-teamPreview") >= 0;
-            preview = teamPreview || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
+            bool leaguePreview = Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-leaguePreview") >= 0;
+            preview = leaguePreview || teamPreview || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-abilityPreview") >= 0;
 #endif
             RefreshView();
             Capture();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            if (preview) StartCoroutine(teamPreview ? PreviewTeam() : PreviewAbilities());
+            if (preview) StartCoroutine(leaguePreview ? PreviewLeague() : teamPreview ? PreviewTeam() : PreviewAbilities());
 #endif
         }
 
@@ -86,6 +87,36 @@ namespace Soul
                 RenderTexture.ReleaseTemporary(rt);
                 Destroy(pixels);
             }
+        }
+
+        System.Collections.IEnumerator PreviewLeague()
+        {
+            string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../.."));
+            Application.runInBackground = background = true;
+            BeginCourse(2);
+            var key = System.Threading.Tasks.Task.Run(PlayerKey.Create);
+            while (!key.IsCompleted) yield return null;
+            using var host = new RoomSession(new Trial(Game.Tune,new Controls(),code:3));
+            host.EnableLeague(System.IO.Path.Combine(Application.temporaryCachePath,"Preview-"+System.Guid.NewGuid().ToString("N")));
+            host.Open(true,false,dedicated:true);
+            Room.Open(false,false,host.Code);
+            bool requested = false;
+            double until = Time.realtimeSinceStartupAsDouble + 20;
+            while (Room.Card == null && Time.realtimeSinceStartupAsDouble < until)
+            {
+                host.Update(.016);
+                yield return null;
+                if (Room.Ready && !requested)
+                {
+                    DrawPreview(System.IO.Path.Combine(path,"league-login.png"));
+                    Room.Request(LeagueOp.Login,"",key.Result);
+                    requested = true;
+                }
+            }
+            if (Room.Card == null) { Application.Quit(1); yield break; }
+            DrawPreview(System.IO.Path.Combine(path,"league.png"));
+            Room.Stop();
+            Application.Quit();
         }
 
         System.Collections.IEnumerator PreviewTeam()
@@ -434,6 +465,7 @@ namespace Soul
                 showingResults = results;
                 hud.MatchChanged();
                 if (results || Room.Ready) Game.Pause(results);
+                if (Room.Ranked && Room.Match == null) { Game.Pause(true); hud.OpenLeague(); }
                 Capture();
                 RefreshView();
             }
@@ -441,6 +473,7 @@ namespace Soul
             {
                 wasReady = Room.Ready;
                 hud.ConnectionChanged();
+                if (Room.Ranked && Room.Match == null) { Game.Pause(true); hud.OpenLeague(); }
                 if (!Application.isBatchMode && !Application.isFocused) Game.Pause(true);
                 Capture();
                 RefreshView();

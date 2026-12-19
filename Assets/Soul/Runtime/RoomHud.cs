@@ -19,6 +19,7 @@ namespace Soul
         public void ConnectionChanged()
         {
             CancelBinding();
+            LeagueOpen = false;
             Inspecting = false;
             Equipping = false;
             rooms = !room.Ready && trial.Paused && room.Status != "";
@@ -27,6 +28,7 @@ namespace Soul
 
         public bool RoomInput(string key)
         {
+            if (LeagueOpen && key != "Mouse1") { LeagueKey(key); return true; }
             if (voicePanel && key != "Mouse1")
             {
                 if (key == "Escape") voicePanel = false;
@@ -131,7 +133,7 @@ namespace Soul
             Text(421, 30, 438, 51, $"{kind}    {room.Code}     /     P{room.Self+1:00}     /     {room.Count} 人",
                 19, Mint, TextAnchor.MiddleCenter);
             RectFill(409, 83, 462, 32, Ink, .9f);
-            string hint = room.Dedicated ? "専用サーバー    /    12 人で自動開始" : room.Host ? room.Count < 2 ? "市街地戦にはもう 1 人必要です" :
+            string hint = room.Ranked ? trial.Bindings.Label(Command.Menu) + " → ランク戦・アカウント" : room.Dedicated ? "専用サーバー    /    12 人で自動開始" : room.Host ? room.Count < 2 ? "市街地戦にはもう 1 人必要です" :
                 trial.Bindings.Label(Command.Menu) + " → ルーム情報・退出 → 市街地戦を開始" : "ホストが市街地戦を開始できます";
             Text(409, 83, 462, 32, hint, 14, Paper, TextAnchor.MiddleCenter);
             for (int i = 0; i < RoomWire.Capacity; i++)
