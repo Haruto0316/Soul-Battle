@@ -30,7 +30,7 @@ namespace Soul
         static readonly Rect RelayTab = new(648, 194, 312, 54);
         static readonly Rect Create = new(320, 305, 640, 54);
         static readonly Rect Join = new(740, 411, 220, 57);
-        static readonly Rect StartCity = new(320, 391, 640, 52);
+        static readonly Rect StartCity = new(320,391,307,52), FillCity = new(640,391,320,52);
         static readonly Rect Back = new(320, 535, 200, 46);
         static readonly Rect Leave = new(666, 535, 294, 46);
 
@@ -79,6 +79,11 @@ namespace Soul
             else if (room.Active)
             {
                 if (StartCity.Contains(mouse) && room.Ready && room.Host && room.Match == null) room.StartMatch();
+                else if (FillCity.Contains(mouse) && room.Ready && room.Match==null && room.Count<12)
+                {
+                    if (room.Host) room.StartMatch(true);
+                    else if (room.Dedicated && !room.Ranked) room.ToggleFill();
+                }
                 else if (Leave.Contains(mouse)) { room.Stop(); rooms = false; }
             }
             else if (RankTab.Contains(mouse))
@@ -122,7 +127,7 @@ namespace Soul
                     Button(LocalAccount,"アカウント作成・確認",false,18);
                     Button(Recruit,"オンラインで募集",true,19);
                     Text(320,268,656,32,"この PC の鍵で初回登録します。名前・戦績・所属は募集元ごとに保存されます。",15,Muted);
-                    Text(320,303,656,32,"募集者は参加コードを共有してください。12 人が準備すると自動で開始します。",15,Muted);
+                    Text(320,303,656,32,"1 人なら左上から登録し、個人戦またはクラン戦に参加後、CPU 補充を選べます。",15,Muted);
                     Text(320,335,656,29,"募集者が退出するとルームは終了します。",15,Orange);
                 }
                 else
@@ -148,8 +153,14 @@ namespace Soul
                 if (room.Ready)
                 {
                     Text(320, 330, 630, 46, $"参加中   {room.Count} / {RoomWire.Capacity} 人     自分   P{room.Self+1:00}", 21);
-                    if (room.Host && room.Match == null && room.Count >= 2)
-                        Button(StartCity, "市街地戦を開始    /    5 分", true, 18);
+                    if (room.Match==null && (room.Host || room.Dedicated && !room.Ranked))
+                    {
+                        if (room.Host && room.Count>=2) Button(StartCity,"現在の人数で開始",room.Count==12,17);
+                        else Text(320,391,309,52,room.Host ? "1 人でも CPU と戦えます" :
+                            $"補充に同意  {room.FillVotes} / {room.Count} 人",16,Muted);
+                        if (room.Count<12) Button(FillCity,trial.Fill ? "CPU 補充を取り消す" :
+                            $"CPU {12-room.Count} 人を補充して開始",!trial.Fill,17);
+                    }
                     else
                     {
                         string hint;
@@ -176,11 +187,23 @@ namespace Soul
                 return;
             }
             RectFill(409, 30, 462, 51, Ink, .92f);
+            if (room.CourseRace)
+            {
+                int ahead = 0;
+                for (int i=1;i<room.Count;i++)
+                {
+                    Trial cpu = room.Player(i);
+                    if (trial.Complete ? cpu.Complete && cpu.Time<trial.Time :
+                        cpu.Complete || cpu.Player.Position.Z>trial.Player.Position.Z) ahead++;
+                }
+                Text(421,30,438,51,$"CPU レース     /     {ahead+1} 位    /    12 人",19,Mint,TextAnchor.MiddleCenter);
+                return;
+            }
             string kind = room.Relay ? "RELAY" : "LOCAL";
             Text(421, 30, 438, 51, $"{kind}    {room.Code}     /     P{room.Self+1:00}     /     {room.Count} 人",
                 19, Mint, TextAnchor.MiddleCenter);
             RectFill(409, 83, 462, 32, Ink, .9f);
-            string hint = room.Ranked ? trial.Bindings.Label(Command.Menu) + " → ランク戦・アカウント" : room.Dedicated ? "専用サーバー    /    12 人で自動開始" : room.Host ? room.Count < 2 ? "市街地戦にはもう 1 人必要です" :
+            string hint = room.Ranked ? trial.Bindings.Label(Command.Menu) + " → ランク戦・アカウント" : room.Dedicated ? "専用サーバー    /    12 人で自動開始" : room.Host ? room.Count < 2 ? "設定 → ルーム情報・退出 → CPU を補充して開始" :
                 trial.Bindings.Label(Command.Menu) + " → ルーム情報・退出 → 市街地戦を開始" : "ホストが市街地戦を開始できます";
             Text(409, 83, 462, 32, hint, 14, Paper, TextAnchor.MiddleCenter);
             for (int i = 0; i < RoomWire.Capacity; i++)

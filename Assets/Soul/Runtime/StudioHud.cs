@@ -18,9 +18,10 @@ namespace Soul
             new[] { "ライト", "アスリート" }, new[] { "ショート", "ボブ", "ポニーテール" }, null,
             new[] { "アクア", "アンバー", "メガネ" }, new[] { "ジャケット", "ベスト", "ロングコート" }, null
         };
-        static readonly string[] HomeItems = { "練習コース", "市街地で練習", "マルチプレイ", "能力装備", "外見変更", "チュートリアル", "操作設定" };
+        static readonly string[] HomeItems = { "練習コース", "練習  2 対 2", "マルチプレイ", "能力装備", "外見変更", "チュートリアル", "操作設定" };
         static readonly Rect RankMode = new(342,342,234,61);
-        static Rect Mode(int i) => i < 3 ? new Rect(96,198+72*i,i==2 ? 234 : 480,61) :
+        static readonly Rect CpuRace = new(342,198,234,61), FullPractice = new(260,270,152,61), CasualMode = new(424,270,152,61);
+        static Rect Mode(int i) => i < 3 ? new Rect(96,198+72*i,i==1 ? 152 : 234,61) :
             new Rect(96+(i-3)%2*246,430+(i-3)/2*63,234,51);
         static Rect TurnButton(int i) => new(754+i*130,655,120,43);
         static Rect Arrow(int row,int i) => new(231+304*i,172+65*row,49,47);
@@ -71,6 +72,9 @@ namespace Soul
                     PlayerPrefs.Save();
                 }
                 if (new Rect(342,584,234,47).Contains(mouse)) Quit();
+                if (CpuRace.Contains(mouse)) { Home = false; room.Race(); return; }
+                if (FullPractice.Contains(mouse)) { Home = false; room.PracticeCity(true); return; }
+                if (CasualMode.Contains(mouse)) { Home = false; room.PracticeCity(true,true); return; }
                 if (RankMode.Contains(mouse)) { Home = false; OpenRankMenu(); return; }
                 for (int i=0; i<HomeItems.Length; i++)
                 {
@@ -135,11 +139,14 @@ namespace Soul
                 Text(96,64,441,31,"BAY   07      /      HOME",16,Mint);
                 Text(95,100,350,62,"ホーム",37);
                 Text(312,107,264,49,$"{trial.Profile.Maximum}   SOUL",24,Mint,TextAnchor.MiddleRight);
-                for (int i=0; i<HomeItems.Length; i++) Button(Mode(i),HomeItems[i],i==1,i<3 ? 20 : 17);
+                for (int i=0; i<HomeItems.Length; i++) Button(Mode(i),HomeItems[i],false,i==1 ? 16 : 17);
+                Button(CpuRace,"CPU と走る    /    12 人",false,16);
+                Button(FullPractice,"練習  12 人",false,16);
+                Button(CasualMode,"カジュアル  12 人",true,15);
                 Button(RankMode,"ランク戦・アカウント",true,17);
                 Button(new Rect(96,584,229,47),Music ? "BGM    ON" : "BGM    OFF",false,16);
                 Button(new Rect(342,584,234,47),"ゲームを終了",false,16);
-                Text(96,644,506,28,"ランク戦は参加コードで集合し、12 人で開始します。",14,Muted);
+                Text(96,644,506,28,$"12 人戦は CPU で空席を補充できます。市街地では {OrderKey} で指示。",14,Muted);
                 return;
             }
             Text(88,54,488,32,"BAY   07      /      STYLE",16,Mint);

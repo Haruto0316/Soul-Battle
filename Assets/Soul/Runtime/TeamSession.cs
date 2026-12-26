@@ -75,7 +75,7 @@ namespace Soul
 
         internal void Moderate(int target, bool report)
         {
-            if (!Allies(Self,target) || Solo || Reconnecting || (report && Reported(target))) return;
+            if (!Allies(Self,target) || players[target].Cpu || Solo || Reconnecting || (report && Reported(target))) return;
             byte kind = report ? Report : BlockVoice;
             bool on = report || !Blocked(target);
             if (!Host)
@@ -92,7 +92,7 @@ namespace Soul
 
         void SetModeration(int from, int target, byte kind, bool on)
         {
-            if (!Allies(from,target)) return;
+            if (!Allies(from,target) || players[target].Cpu) return;
             int bit = 1 << target;
             if (kind == BlockVoice)
                 blocked[from] = on ? blocked[from] | bit : blocked[from] & ~bit;
@@ -103,7 +103,7 @@ namespace Soul
             }
         }
 
-        bool CanHear(int from, int to) => Allies(from,to) && (blocked[to] & (1 << from)) == 0 &&
+        bool CanHear(int from, int to) => Allies(from,to) && !players[from].Cpu && !players[to].Cpu && (blocked[to] & (1 << from)) == 0 &&
             (blocked[from] & (1 << to)) == 0;
 
         internal void Transmit(byte[] frame)

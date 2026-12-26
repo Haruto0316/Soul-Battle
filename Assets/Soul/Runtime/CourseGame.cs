@@ -143,6 +143,16 @@ namespace Soul
             hud.EndGuide(false);
             Game.Pause(false);
             Shot("runner");
+            Room.Race();
+            Game.Keyboard.Press("W",Game.Bindings);
+            for (int i=0;i<10;i++) Room.Update(.1);
+            Game.Keyboard.Release("W");
+            Shot("race");
+            Room.Stop();
+            Room.PracticeCity(true,true);
+            Game.Order = 2;
+            for (int i=0;i<21;i++) Room.Update(.1);
+            Shot("casual");
             Application.Quit();
         }
 
@@ -160,11 +170,12 @@ namespace Soul
             yield return null;
             DrawPreview(System.IO.Path.Combine(path,"league-entry.png"));
             Room.HostLeague(relay);
-            bool full = !relay || System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fullRoster") >= 0;
+            bool cpu = System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fillCpu") >= 0;
+            bool full = !cpu && (!relay || System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fullRoster") >= 0);
             var clients = new RoomSession[full ? RoomWire.Capacity : 2];
             clients[0] = Room;
             double until = Time.realtimeSinceStartupAsDouble + 95;
-            bool requested = false, queued = false;
+            bool requested = false, queued = false, voted = false;
             int connected = 1;
             double nextJoin = 0;
             try
@@ -204,20 +215,27 @@ namespace Soul
                         foreach (var client in clients) client.Request(LeagueOp.Personal);
                         queued = true;
                     }
-                    if (queued && (full ? playing : System.Array.TrueForAll(clients,c => c.Card.waiting == clients.Length && c.Card.queue == 1)))
+                    bool waiting = queued && System.Array.TrueForAll(clients,c => c.Card.waiting == clients.Length && c.Card.queue == 1);
+                    if (cpu && waiting && !voted)
+                    {
+                        if (!relay) DrawPreview(System.IO.Path.Combine(path,"league-fill.png"));
+                        foreach (var client in clients) client.ToggleFill();
+                        voted = true;
+                    }
+                    if (queued && (full || cpu ? playing : waiting))
                     {
                         if (playing)
                         {
                             int seed = Room.Match.Seed;
-                            if (!System.Array.TrueForAll(clients,c => c.Match.Seed == seed && c.Match.Participants == 4095 && c.Match.Teams == 4))
+                            if (!System.Array.TrueForAll(clients,c => c.Match.Seed == seed && c.Match.Participants == 4095 && c.Match.Teams == 4 && c.CpuCount==12-clients.Length))
                             {
                                 Debug.LogError("LEAGUE_ROSTER_MISMATCH");
                                 Application.Quit(1);
                                 yield break;
                             }
-                            DrawPreview(System.IO.Path.Combine(path,"league-match.png"));
+                            DrawPreview(System.IO.Path.Combine(path,cpu ? "league-cpu.png" : "league-match.png"));
                         }
-                        Debug.Log($"LEAGUE_PASS relay={relay} accounts={clients.Length} playing={playing}");
+                        Debug.Log($"LEAGUE_PASS relay={relay} accounts={clients.Length} playing={playing} cpu={Room.CpuCount}");
                         Application.Quit();
                         yield break;
                     }
@@ -529,6 +547,9 @@ namespace Soul
             {
                 if (key == "Mouse1" || key == "Mouse2") Room.Spectate(key == "Mouse1" ? 1 : -1);
             }
+            else if (!Game.Paused && Game.Match!=null && Room.CpuCount>0 &&
+                key==hud.OrderKey && Game.Match.HasCpuAlly(Game) && Game.Match.Leader(Game)==Game)
+                Game.Order = (byte)((Game.Order+1)%3);
             else if (!Game.Paused)
                 Game.Keyboard.Press(key, Game.Bindings);
             if (wasPaused != Game.Paused)

@@ -206,7 +206,7 @@ namespace Soul
             pending.Clear();
             Array.Clear(players, 0, Capacity);
             match = null;
-            Solo = false;
+            Solo = CourseRace = Casual = false;
             if (Ready) { local.JoinField(null); local.SetMatch(null, 0); local.Pause(true); }
             Active = Ready = false;
             Code = "";
@@ -221,6 +221,17 @@ namespace Soul
             if (match != null || (Dedicated && Host)) return;
             if (Ready && !Host) resets++;
             local.Reset();
+            if (CourseRace)
+            {
+                accumulator = 0;
+                for (int i=1;i<Capacity;i++) players[i].Reset();
+            }
+        }
+
+        internal void ToggleFill()
+        {
+            if (Ready && Dedicated && !Host && Count<Capacity && match==null && (!Ranked || Card?.queue>0))
+                local.Fill = !local.Fill;
         }
 
         public void Update(double dt)
@@ -229,7 +240,8 @@ namespace Soul
             if (leagueHost != null && !TickHostedLeague(dt)) return;
             if (Solo)
             {
-                if (!local.Paused) StepMatch(dt, 0);
+                if (!local.Paused && CourseRace) RaceStep(dt);
+                else if (!local.Paused) StepMatch(dt, 0);
                 return;
             }
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -312,6 +324,8 @@ namespace Soul
             if (Host)
             {
                 ExpireSeats(now);
+                if (Dedicated && match==null && Count>0 && Count<Capacity && FillVotes==Count)
+                    StartMatch(true);
                 if (match != null) StepMatch(dt, now);
                 else
                 {
@@ -344,7 +358,7 @@ namespace Soul
                     else if ((input.Actions & (1 << i)) != 0) actions[i]++;
                 if (now >= sendAt && driver.BeginSend(server, out var writer) == 0)
                 {
-                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect, actions, match?.Seed ?? 0);
+                    WriteControl(ref writer, ++sequence, input, local.Player, jumps, resets, (float)local.Aspect, actions, match?.Seed ?? 0, local.Order,local.Fill);
                     Send(ref writer);
                 }
             }

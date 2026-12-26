@@ -167,12 +167,16 @@ namespace Soul
                     if (users[peer.Value.Id] != null) Reply(peer.Key,peer.Value.Id,"");
         }
 
-        bool PrepareLeague(out int plan)
+        bool PrepareLeague(out int plan, bool fill)
         {
             plan = -1;
-            if (Connected != Capacity || queues[0] == 0 || queues.Any(q => q != queues[0])) return false;
-            clanRound = queues[0] == 2;
-            plan = Season.Teams(users,clanRound,store.Rules);
+            if (!fill && Connected!=Capacity) return false;
+            int mode = queues.FirstOrDefault(q => q!=0);
+            if (mode==0) return false;
+            for (int i=0;i<Capacity;i++)
+                if (players[i]!=null && (queues[i]!=mode || users[i]==null)) return false;
+            clanRound = mode==2;
+            plan = fill ? Season.TeamsWithCpu(users,clanRound,store.Rules) : Season.Teams(users,clanRound,store.Rules);
             if (plan < 0) return false;
             roundKey = Guid.NewGuid().ToString("N");
             return true;
@@ -181,7 +185,7 @@ namespace Soul
         void SaveResult()
         {
             foreach (var saved in reserved.Values) departed |= 1 << saved.Seat.Id;
-            if (!store.Data.Settle(roundKey,users,match,clanRound,departed,store.Rules)) return;
+            if (!store.Data.Settle(roundKey,users,match,clanRound,departed,store.Rules,CpuCount>0)) return;
             store.Save();
             Array.Clear(queues,0,Capacity);
             foreach (var pair in peers)
@@ -189,7 +193,7 @@ namespace Soul
                 int id = pair.Value.Id;
                 tabs[id] = LeagueOp.History;
                 pages[id] = 0;
-                Reply(pair.Key,id,"試合結果を保存しました");
+                Reply(pair.Key,id,CpuCount>0 ? "CPU戦を履歴に保存しました。RP・クラン順位は変わりません" : "試合結果を保存しました");
             }
             for (int i = 0; i < Capacity; i++) if (players[i] == null) users[i] = null;
         }
@@ -198,6 +202,7 @@ namespace Soul
         internal void Request(LeagueOp op, string text = "", byte[] testKey = null)
         {
             if (!Ready || Host || !Ranked || Reconnecting || match != null) return;
+            if (op==LeagueOp.Cancel) local.Fill = false;
             if (op == LeagueOp.Login)
             {
                 if (openingKey || Card != null || loginDeadline > 0) return;
@@ -427,14 +432,14 @@ namespace Soul
                     case LeagueOp.History:
                         card.title = "対戦履歴   /   新しい順";
                         lines = a.history.AsEnumerable().Reverse().Select(h =>
-                            (h.clan > 0 ? "クラン" : "個人") + (h.left ? "    途中離脱" : $"    {h.rank} 位") +
+                            (h.cpu ? "CPU " : "") + (h.clan > 0 ? "クラン" : "個人") + (h.left ? "    途中離脱" : $"    {h.rank} 位") +
                             $"    {h.points} pt    " + (h.delta == 0 ? "" : $"{h.delta:+0;-0} RP"));
                         break;
                     default:
                         card.title = "アカウント   /   戦績";
                         var invitation = db.clans.Find(g => g.id == a.invitation);
                         lines = new[] {
-                            $"通算 {a.history.Count} 戦      1 位 {a.wins} 回      離脱 {a.exits} 回",
+                            $"対人 {a.history.Count(h => !h.cpu)} 戦    1 位 {a.wins} 回    離脱 {a.exits} 回    CPU {a.history.Count(h => h.cpu)} 戦",
                             $"個人セット    {card.played} / 3 戦      2 位以内 {card.top} 回",
                             "所属    " + (clan?.name ?? "なし"),
                             "招待    " + (invitation?.name ?? "なし"),

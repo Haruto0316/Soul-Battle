@@ -242,6 +242,62 @@ namespace Soul.Tests
         }
 
         [Test]
+        public void CourseRaceStartsOnMovementAndAllCpuFinish()
+        {
+            var runner = Create();
+            runner.Diagnose(2);
+            using var room = new RoomSession(runner);
+            room.Race();
+            room.Update(.1);
+            Assert.AreEqual(11,room.CpuCount);
+            Assert.Zero(room.Player(1).Time);
+            runner.Keyboard.Press("W",runner.Bindings);
+            for (int step=0;step<130;step++) room.Update(.1);
+            for (int i=1;i<12;i++)
+            {
+                var cpu = room.Player(i);
+                Assert.IsTrue(cpu.Complete,$"CPU {i} stage {cpu.Stage} z={cpu.Player.Position.Z}");
+            }
+            room.Restart();
+            Assert.Zero(room.Player(1).Time);
+            room.Stop();
+            Assert.AreEqual(1,runner.Field.Length);
+        }
+
+        [UnityTest]
+        public IEnumerator CustomFillsOnlyEmptySeatsAndReleasesThemOnReturn()
+        {
+            var first = Create();
+            var second = Create();
+            first.Diagnose(2);
+            second.Diagnose(3);
+            using var host = new RoomSession(first,17996);
+            using var guest = new RoomSession(second,17996);
+            host.Open(true,false);
+            guest.Open(false,false,host.Code);
+            yield return Pump(host,guest,() => guest.Ready);
+            host.StartMatch(true);
+            yield return Pump(host,guest,() => guest.Match!=null);
+            Assert.AreEqual(10,guest.CpuCount);
+            Assert.AreEqual(2,host.Connected);
+            Assert.AreEqual(4095,guest.Match.Participants);
+            Assert.IsFalse(guest.HasTeammate);
+            second.Order = 2;
+            yield return Pump(host,guest,() => host.Player(1).Order==2);
+            for (int i=1;i<12;i++)
+                if (host.Match.Team(i)!=host.Match.Team(0)) host.Player(i).Body.Spend(host.Player(i).Body.Remaining);
+            yield return Pump(host,guest,() => guest.Match.Finished);
+            host.ReturnToCourse();
+            yield return Pump(host,guest,() => guest.Match==null);
+            Assert.AreEqual(2,guest.Count);
+            Assert.Zero(guest.CpuCount);
+            Assert.Zero(second.Order);
+            host.StartMatch();
+            yield return Pump(host,guest,() => guest.Match!=null);
+            Assert.AreEqual(3,guest.Match.Participants);
+        }
+
+        [Test]
         public void CompleteRosterFitsOnePacket()
         {
             var game = Create();

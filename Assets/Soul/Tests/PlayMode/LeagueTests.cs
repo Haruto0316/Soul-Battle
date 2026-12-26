@@ -153,6 +153,91 @@ namespace Soul.Tests
             Assert.AreEqual(12,restored.Data.accounts.Count);
         }
 
+        [Test]
+        public void ClanFillPreservesGroupsAndDoesNotInventAccounts()
+        {
+            var db = new Season();
+            var seats = Register(db);
+            for (int i=0;i<12;i++)
+            {
+                if (i%3==0) seats[i] = null;
+                else seats[i].clan = 1+i/3;
+            }
+            int plan = Season.TeamsWithCpu(seats,true,Rules);
+            Assert.GreaterOrEqual(plan,0);
+            var match = new CityMatch(17,4095,plan);
+            for (int i=0;i<4;i++) Assert.AreEqual(match.Team(i*3+1),match.Team(i*3+2));
+            Assert.AreEqual(4,seats.Count(a => a==null));
+        }
+
+        [UnityTest]
+        public IEnumerator RankedFillRequiresConsentAndSeparatesCpuHistory()
+        {
+            var path = Temporary();
+            var tune = Tuning();
+            RoomSession NewRoom() => new RoomSession(new Trial(tune,new Controls(),code:2),18008);
+            using var server = NewRoom();
+            using var a = NewRoom();
+            using var b = NewRoom();
+            IEnumerator Wait(Func<bool> done)
+            {
+                double limit = Time.realtimeSinceStartupAsDouble+10;
+                while (!done() && Time.realtimeSinceStartupAsDouble<limit)
+                {
+                    server.Update(.016);
+                    a.Update(.016);
+                    if (b.Active) b.Update(.016);
+                    yield return null;
+                }
+                Assert.IsTrue(done(),a.Status+" "+a.LeagueStatus+" "+b.LeagueStatus);
+            }
+            server.EnableLeague(path);
+            server.Open(true,false,dedicated:true);
+            a.Open(false,false,server.Code);
+            b.Open(false,false,server.Code);
+            yield return Wait(() => a.Ready && b.Ready);
+            a.Request(LeagueOp.Login,"",PlayerKey.Create());
+            b.Request(LeagueOp.Login,"",PlayerKey.Create());
+            yield return Wait(() => a.Card!=null && b.Card!=null);
+            a.Request(LeagueOp.Personal);
+            b.Request(LeagueOp.Personal);
+            yield return Wait(() => a.Card.waiting==2 && b.Card.waiting==2);
+            a.ToggleFill();
+            yield return Wait(() => b.FillVotes==1);
+            Assert.IsNull(server.Match);
+            b.ToggleFill();
+            yield return Wait(() => a.Match!=null && b.Match!=null);
+            Assert.AreEqual(10,a.CpuCount);
+            void Finish()
+            {
+                for (int i=0;i<12;i++)
+                    if (server.Match.Team(i)!=server.Match.Team(a.Self)) server.Player(i).Body.Spend(server.Player(i).Body.Remaining);
+            }
+            Finish();
+            yield return Wait(() => a.Match.Finished && b.Match.Finished && a.Card.queue==0);
+            server.ReturnToCourse();
+            yield return Wait(() => a.Match==null && b.Match==null);
+            b.Stop();
+            yield return Wait(() => a.Count==1);
+            a.Request(LeagueOp.Create,"Solo");
+            yield return Wait(() => a.Card.leader);
+            a.Request(LeagueOp.Squad);
+            yield return Wait(() => a.Card.queue==2);
+            a.ToggleFill();
+            yield return Wait(() => a.Match!=null);
+            Assert.AreEqual(11,a.CpuCount);
+            Finish();
+            yield return Wait(() => a.Match.Finished && a.Card.queue==0);
+            server.Stop();
+            using var saved = new LeagueStore(path);
+            Assert.AreEqual(2,saved.Data.accounts.Count);
+            var account = saved.Data.accounts.Single(u => u.id==a.Card.id);
+            Assert.AreEqual(2,account.history.Count);
+            Assert.IsTrue(account.history.All(h => h.cpu));
+            Assert.Zero(account.standing.played);
+            Assert.Zero(saved.Data.clans.Single().games);
+        }
+
         [UnityTest]
         public IEnumerator DedicatedLeagueAuthenticatesTwelveSavesAndRestores()
         {

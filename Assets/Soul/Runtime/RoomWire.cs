@@ -10,7 +10,7 @@ namespace Soul
     {
         public const int Capacity = 12;
         public const byte Hello = 1, Control = 2, Roster = 3, Refused = 4, Leave = 5, Voice = 6, BlockVoice = 7, Report = 8;
-        public const uint Protocol = 0x534f550d;
+        public const uint Protocol = 0x534f550e;
         public const int PoseBytes = 91, ControlBytes = 34, HeaderBytes = 8 + 14 + 19 + 8 * District.DamageWords;
 
         // Only the shooter needs exact contacts. Both hands travel in the same
@@ -118,14 +118,14 @@ namespace Soul
 
         // Duplicated input packets repeat the same edge counters, never a second jump.
         public static void WriteControl(ref DataStreamWriter w, uint sequence, InputFrame input,
-            Motor player, byte jump, byte reset, float aspect, byte[] actions, int round = 0)
+            Motor player, byte jump, byte reset, float aspect, byte[] actions, int round = 0, byte order = 0, bool fill = false)
         {
             w.WriteByte(Control);
             w.WriteUInt(sequence);
             w.WriteInt(round);
             w.WriteByte((byte)(input.Side + 1));
             w.WriteByte((byte)(input.Forward + 1));
-            w.WriteByte((byte)((input.Dash ? 1 : 0) | (input.Crouch ? 2 : 0)));
+            w.WriteByte((byte)((input.Dash ? 1 : 0) | (input.Crouch ? 2 : 0) | order << 2 | (fill ? 16 : 0)));
             w.WriteByte(jump);
             w.WriteByte(reset);
             w.WriteFloat((float)player.Yaw);
@@ -165,10 +165,12 @@ namespace Soul
                 float yaw = r.ReadFloat(), pitch = r.ReadFloat();
                 float aspect = r.ReadFloat();
                 byte buttons = r.ReadByte();
-                if (next <= sequence || side > 1 || forward > 1 || flags > 3 || buttons > 15 || !(aspect >= .1f && aspect <= 10) ||
+                if (next <= sequence || side > 1 || forward > 1 || flags > 31 || (flags & 12)==12 || buttons > 15 || !(aspect >= .1f && aspect <= 10) ||
                     !(Math.Abs(yaw) <= 6.29f && Math.Abs(pitch) <= 1.26f)) return;
                 sequence = next;
                 Received = now;
+                Game.Order = (byte)((flags>>2)&3);
+                Game.Fill = Game.Match==null && (flags&16)!=0;
                 if (lastReset != reset && Game.Match == null) { Game.Reset(); held = default; }
                 byte edges = held.Actions;
                 for (int i = 0; i < 7; i++)
@@ -225,8 +227,9 @@ namespace Soul
             w.WriteFloat((float)p.Pitch);
             // Only the phase of the gait is visible. Reuse two bytes for appearance.
             w.WriteUShort((ushort)((p.Stride % (2*Math.PI)) * (65536/(2*Math.PI))));
-            w.WriteUShort((ushort)trial.Outfit);
-            w.WriteByte((byte)((p.Grounded ? 1 : 0) | (p.Low ? 2 : 0) | (p.Running ? 4 : 0) | (trial.Stage << 3)));
+            w.WriteUShort((ushort)(trial.Outfit | (trial.Fill ? 0x8000 : 0)));
+            w.WriteByte((byte)((p.Grounded ? 1 : 0) | (p.Low ? 2 : 0) | (p.Running ? 4 : 0) | (trial.Stage << 3) |
+                (trial.Cpu ? 32 : 0) | (trial.Order << 6)));
             w.WriteFloat((float)trial.Time);
         }
 
@@ -240,15 +243,18 @@ namespace Soul
             V position = ReadVector(ref r), velocity = ReadVector(ref r);
             float yaw = r.ReadFloat(), pitch = r.ReadFloat();
             double stride = r.ReadUShort() * (2*Math.PI/65536);
-            int outfit = r.ReadUShort();
+            int style = r.ReadUShort(), outfit = style & 0x7fff;
+            if (!own) trial.Fill = (style & 0x8000)!=0;
             if (!Costume.Valid(outfit) || (own && outfit != trial.Outfit)) return false;
             trial.Outfit = outfit;
             byte flags = r.ReadByte();
-            int stage = flags >> 3;
+            int stage = (flags >> 3)&3;
+            trial.Cpu = (flags & 32)!=0;
+            if (!own) trial.Order = (byte)(flags>>6);
             float time = r.ReadFloat();
             if (!(position.Length < 105 && velocity.Length < 120 && Math.Abs(yaw) <= 6.29f &&
                 Math.Abs(pitch) < 2 && time >= 0 && time < 1e8f) ||
-                stage > 3) return false;
+                (flags>>6)==3 || (own && trial.Cpu)) return false;
             if (!own) trial.Player.Aim(yaw, pitch);
             trial.Player.ApplyPose(position, velocity, stride, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
             trial.ApplyProgress(stage, time);

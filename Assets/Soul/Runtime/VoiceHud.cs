@@ -24,7 +24,7 @@ namespace Soul
             int row = 0;
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
-                if (!room.Allies(room.Self,i)) continue;
+                if (!room.Allies(room.Self,i) || room.Player(i).Cpu) continue;
                 if (VoiceAction(row,0).Contains(mouse)) room.Volume[i] = Mathf.Max(0,room.Volume[i]-10);
                 if (VoiceAction(row,1).Contains(mouse)) room.Volume[i] = Mathf.Min(100,room.Volume[i]+10);
                 if (VoiceAction(row,2).Contains(mouse)) room.Muted[i] = !room.Muted[i];
@@ -48,7 +48,7 @@ namespace Soul
             int row = 0;
             for (int i = 0; i < RoomWire.Capacity; i++)
             {
-                if (!room.Allies(room.Self,i)) continue;
+                if (!room.Allies(room.Self,i) || room.Player(i).Cpu) continue;
                 Text(250,330+row*62,171,44,$"P{i+1:00}     {room.Volume[i]} %",18);
                 Button(VoiceAction(row,0),"− 10",false,15);
                 Button(VoiceAction(row,1),"+ 10",false,15);

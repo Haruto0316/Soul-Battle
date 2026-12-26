@@ -15,6 +15,7 @@ namespace Soul
         static readonly Rect Previous = new(681,246,74,34), NextPage = new(765,246,79,34);
         static readonly Rect Paste = new(406,498,75,43), Rename = new(493,498,112,43);
         static readonly Rect CreateClan = new(615,498,113,43), InviteClan = new(738,498,113,43);
+        static readonly Rect HostOnline = new(894,461,251,47);
         static readonly Rect ShareCode = new(467,84,147,40);
         static readonly Rect Access = new(384,412,512,56);
 
@@ -74,8 +75,9 @@ namespace Soul
             else if (card.queue != 0)
             {
                 if (LeagueButton(0).Contains(mouse)) room.Request(LeagueOp.Cancel);
+                else if (LeagueButton(2).Contains(mouse) && room.Count<12) room.ToggleFill();
             }
-            else if (room.HostingLeague && !room.Relay && LeagueButton(0).Contains(mouse))
+            else if (room.HostingLeague && !room.Relay && HostOnline.Contains(mouse))
             {
                 room.Stop();
                 LeagueOpen = false;
@@ -83,7 +85,7 @@ namespace Soul
                 room.HostLeague(true);
             }
             else if (LeagueButton(0).Contains(mouse)) room.Request(LeagueOp.Personal);
-            else if (LeagueButton(1).Contains(mouse) && (!room.HostingLeague || room.Relay)) room.Request(LeagueOp.Squad);
+            else if (LeagueButton(1).Contains(mouse)) room.Request(LeagueOp.Squad);
             else if (LeagueButton(2).Contains(mouse)) room.Request(LeagueOp.Backup);
             else if (LeagueButton(3).Contains(mouse))
             {
@@ -150,13 +152,9 @@ namespace Soul
                 }
                 if (a.queue == 0)
                 {
-                    if (room.HostingLeague && !room.Relay)
-                        Button(LeagueButton(0),"オンラインで募集",true,16);
-                    else
-                    {
-                        Button(LeagueButton(0),"個人ランク戦に参加",true,16);
-                        Button(LeagueButton(1),"クラン戦に参加",false,16);
-                    }
+                    if (room.HostingLeague && !room.Relay) Button(HostOnline,"オンラインで募集",false,16);
+                    Button(LeagueButton(0),"個人ランク戦に参加",true,16);
+                    Button(LeagueButton(1),"クラン戦に参加",false,16);
                     Button(LeagueButton(2),"装備・外見・設定を保存",false,15);
                     Button(LeagueButton(3),confirm == "restore" ? "もう一度押して復元・退出" : "装備・外見・設定を復元して退出",confirm == "restore",15);
                     if (a.clan != 0 || a.invitation != 0)
@@ -174,7 +172,13 @@ namespace Soul
                 {
                     Button(LeagueButton(0),"参加を取り消す",false,16);
                     Text(894,245,251,42,a.queue == 1 ? "個人戦   /   募集中" : "クラン戦   /   募集中",18,Mint);
-                    Text(133,501,718,39,"12 人で自動開始します。待機中は装備と所属を変更できません。",16);
+                    if (room.Count<12)
+                    {
+                        Button(LeagueButton(2),trial.Fill ? "CPU 補充を取り消す" : $"CPU {12-room.Count} 人を補充して開始",!trial.Fill,16);
+                        Text(894,350,251,34,$"補充に同意    {room.FillVotes} / {room.Count} 人",15,Mint);
+                    }
+                    Text(133,495,728,34,"12 人で自動開始。少人数なら全員が同じ形式に参加し、CPU 補充を選んでください。",15);
+                    Text(133,531,718,31,"CPU 戦は履歴のみ保存します。RP とクラン順位は変わりません。",15,Muted);
                 }
             }
             Text(133,580,602,42,confirm == "close" ? "募集を終了すると参加者全員が切断されます" : room.LeagueStatus,15,Mint);

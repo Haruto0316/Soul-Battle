@@ -170,29 +170,152 @@ namespace Soul
             return true;
         }
 
-        // Practice opponents pursue the nearest rival, changing course at obstacles.
+        // Tactical decisions run at 6 Hz per CPU. Movement, cooldowns, collision
+        // and damage still go through exactly the same fixed steps as human input.
+        readonly InputFrame[] plans = new InputFrame[12];
+        readonly int[] targetSeat = new int[12];
+
+        public int Role(int seat)
+        {
+            int index = 0;
+            for (int i=0;i<seat;i++) if (Team(i)==Team(seat)) index++;
+            return index;
+        }
+
+        public bool HasCpuAlly(Trial unit)
+        {
+            foreach (var ally in unit.Field)
+                if (ally != null && ally.Cpu && !ally.Body.Out && Team(ally.Seat)==Team(unit.Seat))
+                    return true;
+            return false;
+        }
+
+        public Trial Leader(Trial unit)
+        {
+            foreach (var ally in unit.Field)
+                if (ally != null && !ally.Cpu && !ally.Body.Out && Team(ally.Seat)==Team(unit.Seat))
+                    return ally;
+            return null;
+        }
+
+        static bool Clear(Trial unit, V delta)
+        {
+            foreach (var b in unit.Player.Solids)
+                if (b.CameraFraction(unit.Player.Eye,delta)<.99) return false;
+            return true;
+        }
+
+        // When a building cuts the direct route, follow the street grid to
+        // the next intersection. Alternate the preferred axis between wings.
+        static V Route(V here, V goal, int wing)
+        {
+            double x = Math.Round(here.X/District.Pitch)*District.Pitch;
+            double z = Math.Round(here.Z/District.Pitch)*District.Pitch;
+            double dx = goal.X-here.X, dz = goal.Z-here.Z;
+            if (Math.Abs(x-here.X)<2 && Math.Abs(z-here.Z)<2)
+            {
+                if (Math.Abs(dx)>Math.Abs(dz)+(wing==0 ? 4 : -4)) x += Math.Sign(dx)*District.Pitch;
+                else z += Math.Sign(dz)*District.Pitch;
+            }
+            else if (Math.Abs(x-here.X)<Math.Abs(z-here.Z))
+                z = here.Z + 8*Math.Sign(dz);
+            else x = here.X + 8*Math.Sign(dx);
+            return new V(x-here.X,0,z-here.Z);
+        }
+
+        InputFrame Think(Trial bot, int elapsed)
+        {
+            int id = bot.Seat, role = Role(id);
+            var m = bot.Player;
+            V pos = m.Position;
+            Trial lead = Leader(bot), target = null;
+            int order = lead == null ? 0 : lead.Order;
+            double best = double.MaxValue;
+            // Bias both wings towards the same fight without ignoring nearby threats.
+            int focus = -1;
+            foreach (var ally in bot.Field)
+                if (ally!=null && ally.Cpu && !ally.Body.Out && ally.Seat<id && Team(ally.Seat)==Team(id))
+                {
+                    focus = targetSeat[ally.Seat]-1;
+                    break;
+                }
+            foreach (var enemy in bot.Field)
+            {
+                if (enemy == null || enemy.Body.Out || Team(enemy.Seat)==Team(id)) continue;
+                V offset = enemy.Player.Position-pos;
+                double cost = offset.Length;
+                if (lead != null && (enemy.Player.Position-lead.Player.Position).Length<14) cost -= 6;
+                if (enemy.Seat==focus) cost -= order==2 ? 12 : 5;
+                if (enemy.Seat+1==targetSeat[id]) cost -= 2;
+                if (cost<best) { best = cost; target = enemy; }
+            }
+            if (target==null) return default(InputFrame);
+            targetSeat[id] = target.Seat+1;
+            V delta = target.Player.Position+V.Up*(target.Player.Height*.57)-m.Eye;
+            double range = delta.Length;
+            bool clear = Clear(bot,delta);
+            int wing = (id+role)%2;
+            double sign = wing==0 ? 1 : -1;
+            V goal = target.Player.Position;
+            bool guard = lead!=null && order==1;
+            bool regroup = guard && (lead.Player.Position-pos).Length>5;
+            if (regroup) goal = lead.Player.Position + V.Right.Turn(lead.Player.Yaw)*(role==1 ? 2 : -2);
+            else if (!guard && (order==2 || role==1) && range>9)
+                goal += new V(delta.Z,0,-delta.X).Unit*((role==1 ? 1 : -1)*(order==2 ? 9 : 4));
+            V move = goal-pos;
+            if (move.Length>8 && !Clear(bot,move)) move = Route(pos,goal,wing);
+            bool sniper = role==2 && clear && range>15 && range<50 && !regroup;
+            double stand = role==0 ? 3 : sniper ? 32 : 11;
+            bool fight = clear && range<(sniper ? 50 : 17);
+            bool moving = regroup || (!guard && (!fight || range>stand));
+            double yaw = Math.Atan2(delta.X,delta.Z);
+            var input = new InputFrame();
+            if (moving)
+            {
+                yaw = Math.Atan2(move.X,move.Z);
+                input.Forward = 1;
+                input.Dash = !fight && move.Length>9;
+                if (m.Speed<.7 && elapsed>100)
+                {
+                    input.Side = (elapsed/240+id)%2==0 ? 1 : -1;
+                    input.Jump = m.Grounded;
+                }
+            }
+            else
+            {
+                if (!guard || fight) input.Side = (elapsed/200+id)%2==0 ? 1 : -1;
+                if (role!=0 && range<5) input.Forward = -1;
+            }
+            var powers = bot.Powers;
+            bool melee = role==0 && range<3.5;
+            int slot = sniper ? 2 : melee ? 1 : 0;
+            if (powers.Hands[0].Selected!=slot) input.Actions = (byte)(1<<slot);
+            if (powers.Focus!=0) input.Actions |= 8;
+            if (!sniper && powers.Hands[1].Selected!=0 && powers.Focus==0) input.Actions = 9;
+            if (sniper && powers.Slots[2].Amount==0) input.Actions |= 64;
+            if (!sniper && !melee && clear && range<13 && (elapsed/20+id)%47==0)
+                input.Actions |= 16;
+            int rate = sniper ? 10 : melee ? 4 : 6;
+            if (elapsed>=bot.Tune.PracticeGraceTicks && (elapsed/20+id)%rate==0 &&
+                (fight || (!clear && range<17)) && !regroup)
+            {
+                yaw = Math.Atan2(delta.X,delta.Z) - (sniper ? 0 : Math.Asin(Math.Min(.95,.62/Math.Max(range,.7))));
+                yaw += Math.Sin(elapsed*.021+id)*.012;
+                input.Actions |= (byte)(sniper || melee ? 16 : 32);
+                if (sniper) input.Held = 2;
+            }
+            m.Aim(yaw,-Math.Asin(delta.Unit.Y));
+            return input;
+        }
+
         public void PracticeStep(Trial bot)
         {
             if (bot.Body.Out) return;
-            var motor = bot.Player;
-            double best = double.MaxValue;
-            V delta = default(V);
-            foreach (var t in bot.Field)
-            {
-                if (t == null || t.Body.Out || Team(t.Seat) == Team(bot.Seat)) continue;
-                V d = t.Player.Position + V.Up * (t.Player.Height*.58) - motor.Eye;
-                if (d.Length < best) { best = d.Length; delta = d; }
-            }
-            if (best == double.MaxValue) return;
-            int elapsed = Duration - Remaining;
-            int phase = elapsed + 37 * bot.Seat;
-            double yaw = Math.Atan2(delta.X, delta.Z) - Math.Asin(Math.Min(.95,.62/Math.Max(best,.7)));
-            motor.Aim(yaw, -Math.Asin(delta.Unit.Y));
-            bot.Advance(Motor.Step, new InputFrame {
-                Forward = best > 6 ? 1 : 0, Side = best < 6 || motor.Speed < 1 ? (phase/180%2 == 0 ? 1 : -1) : 0,
-                Jump = phase % 133 == 0 && best > 6,
-                Actions = (byte)(elapsed >= bot.Tune.PracticeGraceTicks && (best < 17 || motor.Speed < 1) && phase % 155 == 0 ? 32 : 0)
-            });
+            int elapsed = Duration-Remaining, id = bot.Seat;
+            if (elapsed==0 || (elapsed+id*7)%20==0) plans[id] = Think(bot,elapsed);
+            bot.Advance(Motor.Step,plans[id]);
+            plans[id].Actions = 0;
+            plans[id].Jump = false;
         }
     }
 }

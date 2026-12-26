@@ -542,6 +542,37 @@ static class Checks
             round.Tick(p);
         }
         Check(round.Finished && round.Kills[0] + round.Kills[1] > 0, "practice opponents complete a simulated match");
+        p = CityPlayers(12);
+        round = p[0].Match;
+        for (int i=1;i<12;i++) p[i].Cpu = true;
+        p[0].Player.ApplyPose(new V(0,0,-13),default(V),0,true,false,false);
+        p[4].Player.ApplyPose(new V(0,0,2),default(V),0,true,false,false);
+        p[0].Order = 1;
+        for (int step=0;step<120;step++)
+        {
+            round.PracticeStep(p[4]);
+            round.Tick(p);
+        }
+        Check(round.Leader(p[4])==p[0] && p[4].Player.Position.Z < -1, "regroup closes distance to human leader");
+        p[0].Order = 2;
+        bool scoped = false, blade = false, shield = false;
+        for (int step=0;step<CityMatch.Duration && !round.Finished;step++)
+        {
+            p[0].Advance(Motor.Step);
+            for (int i=1;i<12;i++)
+            {
+                round.PracticeStep(p[i]);
+                var hand = p[i].Powers.Hands[0];
+                if (hand.Serial==0) continue;
+                scoped |= hand.Last==Ability.Sniper;
+                blade |= hand.Last==Ability.Blade;
+                shield |= hand.Last==Ability.Shield;
+            }
+            round.Tick(p);
+        }
+        Check(round.Finished && round.Teams==4 && round.Kills[0]+round.Kills[1]+round.Kills[2]+round.Kills[3]>0,
+            "four team CPU battle reaches a decision with eliminations");
+        Check(scoped && shield && blade, "CPU use scoped, defensive and melee abilities");
     }
 
     static void Main(string[] args)

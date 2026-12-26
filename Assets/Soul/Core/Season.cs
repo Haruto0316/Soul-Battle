@@ -70,7 +70,7 @@ namespace Soul
     {
         public string round;
         public int rank, points, delta, clan;
-        public bool left;
+        public bool left, cpu;
     }
 
     [Serializable]
@@ -190,19 +190,48 @@ namespace Soul
             return mask;
         }
 
+        // Fill a temporary copy only. Synthetic clan ids never enter the database.
+        public static int TeamsWithCpu(Account[] seats, bool clan, SeasonRules rules)
+        {
+            if (seats.Length!=12) return -1;
+            var copy = (Account[])seats.Clone();
+            var people = seats.Where(a => a!=null).ToArray();
+            if (people.Length==0) return -1;
+            var groups = people.Select(a => a.clan).Distinct().ToList();
+            if (clan && (groups.Count>4 || groups.Contains(0) ||
+                groups.Any(g => people.Count(a => a.clan==g)>3))) return -1;
+            while (groups.Count<4) groups.Add(-1-groups.Count);
+            for (int i=0; i<copy.Length; i++)
+            {
+                if (copy[i]!=null) continue;
+                var cpu = new Account { id = -1-i, standing = people[i%people.Length].standing };
+                if (clan) cpu.clan = groups.First(g => copy.Count(a => a!=null && a.clan==g)<3);
+                copy[i] = cpu;
+            }
+            return Teams(copy,clan,rules);
+        }
+
         // Only the authority settles a frozen round. A retried settlement must not award twice.
-        public bool Settle(string round, Account[] seats, CityMatch match, bool clan, int left, SeasonRules rules)
+        public bool Settle(string round, Account[] seats, CityMatch match, bool clan, int left, SeasonRules rules, bool cpu = false)
         {
             if (!match.Finished || match.Participants != 4095 || string.IsNullOrEmpty(round) ||
-                seats.Any(a => a.history.Exists(h => h.round == round))) return false;
+                seats.Length!=12 || seats.All(a => a==null) || seats.Any(a => a==null ? !cpu : a.history.Exists(h => h.round == round))) return false;
             int[] points = Enumerable.Range(0,4).Select(match.Score).ToArray();
             var counted = new HashSet<int>();
             for (int i = 0; i < seats.Length; i++)
             {
                 var a = seats[i];
+                if (a==null) continue;
                 int team = match.Team(i);
                 var result = new Played { round = round, rank = match.Rank(team), clan = clan ? a.clan : 0,
                     left = (left & (1 << i)) != 0 };
+                if (cpu)
+                {
+                    result.cpu = true;
+                    result.points = result.left ? 0 : points[team];
+                    a.history.Add(result);
+                    continue;
+                }
                 if (clan && counted.Add(a.clan))
                 {
                     var c = clans.Find(x => x.id == a.clan);

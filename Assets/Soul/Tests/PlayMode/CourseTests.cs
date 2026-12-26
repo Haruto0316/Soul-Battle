@@ -627,6 +627,53 @@ namespace Soul.Tests
         }
 
         [UnityTest]
+        public IEnumerator HomeFullPracticeCyclesOrdersAndReplaysSameStarts()
+        {
+            var keys = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var room = course.Room;
+            try
+            {
+                course.Game.Pause(true);
+                course.Hud.Home = true;
+                yield return Click(mouse,328,304);
+                Assert.IsTrue(room.Solo && !room.Casual);
+                Assert.AreEqual(11,room.CpuCount);
+                var first = room.Match;
+                for (int i=1;i<=3;i++)
+                {
+                    yield return Tap(keys,Key.G);
+                    Assert.AreEqual(i%3,course.Game.Order);
+                }
+                first.Break(0);
+                for (int i=1;i<12;i++)
+                    if (first.Team(i)!=first.Team(0)) room.Player(i).Body.Spend(room.Player(i).Body.Remaining);
+                yield return new WaitForSecondsRealtime(.1f);
+                Assert.IsTrue(first.Finished);
+                yield return Click(mouse,814,576);
+                Assert.AreNotSame(first,room.Match);
+                Assert.IsFalse(room.Match.Finished || room.Match.Removed(0) || course.Game.Paused);
+                for (int i=0;i<12;i++) Assert.AreEqual(first.Spawn(i),room.Match.Spawn(i));
+                room.Stop();
+                course.Hud.Home = true;
+                yield return Click(mouse,494,303);
+                Assert.IsTrue(room.Casual);
+                Assert.AreEqual(11,room.CpuCount);
+                room.Stop();
+                course.Hud.Home = true;
+                yield return Click(mouse,494,231);
+                Assert.IsTrue(room.CourseRace);
+                Assert.AreEqual(11,room.CpuCount);
+            }
+            finally
+            {
+                room.Stop();
+                InputSystem.RemoveDevice(keys);
+                InputSystem.RemoveDevice(mouse);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HomeAccountCreatesAndReopensWithSameId()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
@@ -658,6 +705,17 @@ namespace Soul.Tests
                     if (i==0) id = room.Card.id;
                     Assert.AreEqual(id,room.Card.id);
                     Assert.IsTrue(System.IO.File.Exists(room.KeyPath));
+                    if (i==1)
+                    {
+                        yield return Click(mouse,1007,209);
+                        while (room.Card?.queue!=1 && Time.realtimeSinceStartupAsDouble<until) yield return null;
+                        Assert.AreEqual(1,room.Card.queue);
+                        yield return Click(mouse,1007,313);
+                        while (room.Match==null && Time.realtimeSinceStartupAsDouble<until) yield return null;
+                        Assert.AreEqual(11,room.CpuCount,room.LeagueStatus);
+                        Assert.IsFalse(course.Game.Paused || course.Hud.LeagueOpen);
+                        break;
+                    }
                     yield return Click(mouse,1030,600);
                     Assert.IsFalse(room.Active || room.HostingLeague);
                 }

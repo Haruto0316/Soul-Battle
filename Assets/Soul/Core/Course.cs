@@ -49,6 +49,8 @@ namespace Soul
         public AbilityRun Powers { get; private set; }
         public Trial[] Field { get; private set; }
         readonly Trial[] solo;
+        public bool Cpu, Fill;
+        public byte Order; // 0 automatic, 1 regroup, 2 flank
         public int Outfit;
         public bool TutorialDone;
         public double Aspect = 16.0 / 9;
@@ -144,6 +146,8 @@ namespace Soul
 
         public void Reset()
         {
+            Fill = false;
+            Order = 0;
             Impact = 0;
             Powers = new AbilityRun(this, Powers == null ? Loadout.Initial : Powers.Layout);
             Body = new VirtualBody(Tune, Profile);

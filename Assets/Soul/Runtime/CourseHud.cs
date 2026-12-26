@@ -55,7 +55,7 @@ namespace Soul
                 () => { if (room.Match == null) room.Restart(); else OpenEquipment(); }));
             buttons.Add((new Rect(392, 64, 187, 42), () => "能力装備", OpenEquipment));
             buttons.Add((new Rect(595, 64, 199, 42), () => "魂・仮想身体", () => Inspecting = true));
-            buttons.Add((new Rect(810, 64, 244, 42), () => room.Ranked && room.Match == null ? "ランク戦・アカウント" : room.Solo ? "市街地練習を終了" : room.Ready ? "ルーム情報・退出" : "マルチプレイ",
+            buttons.Add((new Rect(810, 64, 244, 42), () => room.Ranked && room.Match == null ? "ランク戦・アカウント" : room.Solo ? "プレイを終了" : room.Ready ? "ルーム情報・退出" : "マルチプレイ",
                 () => { if (room.Ranked && room.Match == null) OpenLeague();
                     else if (room.Solo) room.Stop(); else rooms = true; }));
             buttons.Add((new Rect(824, 598, 230, 49), () => "再開", () => trial.Pause(false)));
@@ -295,7 +295,7 @@ namespace Soul
             else if (trial.Match != null && !room.Solo && !Waiting) Button(PracticeButton,"チーム音声    /    マイク・音量・ブロック・通報",false,16);
             else Text(226, 548, 818, 33, Waiting ? (editing == (int)Command.Menu ?
                 "現在のキーを押すと変更せずに戻ります。" : "Esc で割り当てをキャンセル") :
-                room.Ranked && room.Match == null ? "ランク戦・アカウントからマッチングに参加できます。" : room.Match == null ? "ルーム情報からホストが市街地戦を開始できます。" : room.Solo ? "練習を一時停止しました。" : "設定中も試合は進行します。", 14, Muted);
+                room.CourseRace ? "CPU レースを一時停止しました。最初から走ると全員が戻ります。" : room.Ranked && room.Match == null ? "ランク戦・アカウントからマッチングに参加できます。" : room.Match == null ? "ルーム情報からホストが市街地戦を開始できます。" : room.Solo ? "練習を一時停止しました。" : "設定中も試合は進行します。", 14, Muted);
         }
 
         static void Quit()
