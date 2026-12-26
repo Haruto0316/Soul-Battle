@@ -42,7 +42,7 @@ namespace Soul
                 float front = Mathf.Cos(a);
                 Vector3 point = center + Mathf.Sin(a)*x + front*z;
                 // A small, localised ridge models the bridge and tip of the nose.
-                if (ridge>0 && front>.94f) point.z += ridge*Mathf.Pow(front,100);
+                if (ridge>0 && front>.94f) point.z += ridge*Mathf.Pow(front,74);
                 vertices.Add(point);
                 colors.Add(color);
                 int cur = start+i, next = start+(i+1)%sides;
@@ -64,6 +64,34 @@ namespace Soul
                 var r = profile[i];
                 Loop(new Vector3(r.x,r.y,r.z),new Vector3(r.xRadius,r.tilt,0),Vector3.forward*r.zRadius,
                     sides,rgb,finish,i==0,i==profile.Length-1,r.ridge);
+            }
+        }
+
+        // A strip of fabric laid along a tapered chest, from belt to collarbone.
+        public void Seam(Section[] torso, int side, bool front, float inner, float outer, int rgb)
+        {
+            const int columns = 4;
+            int facing = front ? 1 : -1;
+            Color32 color = new((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,Cloth);
+            for (int j=1;j<torso.Length;j++)
+            {
+                Section row = torso[j];
+                if (row.y>.512f) break;
+                float flare = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.21f,.54f,row.y));
+                float offset = flare*(front ? .36f : .58f);
+                for (int i=0;i<columns;i++)
+                {
+                    float angle = offset + Mathf.Lerp(inner,outer,i/(columns-1f));
+                    float x = Mathf.Sin(angle)*(row.xRadius+.0025f);
+                    float z = Mathf.Cos(angle)*(row.zRadius+.0025f);
+                    int k = vertices.Count;
+                    vertices.Add(new Vector3(side*x,row.y,row.z+facing*z));
+                    colors.Add(color);
+                    if (i==0 || j==1) continue;
+                    int a = k-columns-1, b = k-columns, c = k-1;
+                    if (side==facing) { Triangle(a,b,k); Triangle(a,k,c); }
+                    else { Triangle(a,k,b); Triangle(a,c,k); }
+                }
             }
         }
 

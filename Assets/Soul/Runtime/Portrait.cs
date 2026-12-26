@@ -9,14 +9,17 @@ namespace Soul
         // Keep the cheek and forehead loops continuous across the centre line.
         void Portrait(int skin, int style, int hair, int face)
         {
+            // Jaw angle, chin, lips, cheeks and the recessed eye line.
             p.Form(skin,(byte)(FaceBase+face),64,
-                new(-.128f,.009f,.013f,.078f),new(-.123f,.031f,.036f,.061f),
-                new(-.110f,.054f,.059f,.042f),new(-.09f,.078f,.082f,.024f),
-                new(-.065f,.098f,.098f,.013f),new(-.051f,.105f,.104f,.009f,ridge:.002f),
-                new(-.043f,.109f,.109f,.007f,ridge:.011f),new(-.038f,.11f,.11f,.006f,ridge:.012f),
-                new(-.016f,.114f,.115f,.002f,ridge:.004f),new(.016f,.115f,.117f),
-                new(.049f,.115f,.117f),new(.085f,.106f,.108f),
-                new(.118f,.08f,.082f),new(.135f,.034f,.045f));
+                new(-.13f,.017f,.018f,.068f),new(-.125f,.039f,.035f,.055f),
+                new(-.11f,.065f,.058f,.037f),new(-.094f,.081f,.079f,.017f),
+                new(-.082f,.089f,.089f,.014f),new(-.074f,.092f,.093f,.013f),
+                new(-.066f,.095f,.094f,.012f),new(-.056f,.098f,.096f,.009f,ridge:.004f),
+                new(-.049f,.101f,.099f,.007f,ridge:.014f),new(-.043f,.103f,.101f,.006f,ridge:.023f),
+                new(-.036f,.106f,.104f,.004f,ridge:.022f),new(-.021f,.11f,.108f,.002f,ridge:.011f),
+                new(-.006f,.111f,.106f,.001f,ridge:.008f),new(.013f,.112f,.109f,.001f,ridge:.005f),
+                new(.027f,.113f,.114f,.001f,ridge:.002f),new(.055f,.114f,.115f),
+                new(.085f,.106f,.108f),new(.118f,.08f,.082f),new(.135f,.034f,.045f));
             for (int s=-1;s<=1;s+=2)
             {
                 p.Bead(new(s*.111f,-.033f,-.002f),new(.019f,.032f,.018f),skin,Skin);

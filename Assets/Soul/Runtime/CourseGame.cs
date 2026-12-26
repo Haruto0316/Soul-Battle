@@ -50,7 +50,7 @@ namespace Soul
             Harbor.Build(parts, transform);
             runner = new Runner(parts, transform);
             SetUpView();
-            energy = new EnergyView(transform, View, tune.Abilities);
+            energy = new EnergyView(transform, View, tune.Abilities, runner, guests);
             hud = new CourseHud(Game, Room, View);
             hud.LoadLook();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
@@ -67,9 +67,9 @@ namespace Soul
         }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        void DrawPreview(string captureName, bool showHud = true)
+        void DrawPreview(string captureName, bool showHud = true, int width = 1280, int height = 720)
         {
-            var rt = RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.Default,
+            var rt = RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.Default,
                 RenderTextureReadWrite.Default,Mathf.Max(1,QualitySettings.antiAliasing));
             var resolved = RenderTexture.GetTemporary(rt.width,rt.height,0);
             var prior = RenderTexture.active;
@@ -108,18 +108,34 @@ namespace Soul
             void Shot(string name)
             {
                 RefreshView();
-                energy.Draw(Game,clock);
+                if (!hud.Studio) energy.Draw(Game,clock);
                 DrawPreview(System.IO.Path.Combine(path,name+".png"));
             }
             Shot("title");
             hud.Title = false;
             Shot("quiz");
             BeginCourse(2);
+            Game.Equip(Loadout.Initial);
             Game.Pause(true);
             hud.Home = true;
             Shot("home");
             hud.OpenLook();
             Shot("style");
+            // Put both builds on the same deck, with identical camera and lighting.
+            var second = guests[1] = new Runner(parts,transform);
+            int vest = Costume.Set(Costume.Set(Costume.Set(1,3,1),4,1),5,1);
+            second.Dress(vest,Parts.Cyan);
+            runner.Dress(Costume.Set(Costume.Set(0,1,2),2,1),Parts.Orange);
+            Vector3 deck = display.Origin;
+            runner.Display(deck+Vector3.right*.34f,-18,clock);
+            second.Display(deck-Vector3.right*.34f,24,clock);
+            View.fieldOfView = 29;
+            View.transform.SetPositionAndRotation(deck+new Vector3(0,1.08f,4.04f),Quaternion.Euler(2.5f,180,0));
+            DrawPreview(System.IO.Path.Combine(path,"builds.png"),false,1024,1152);
+            second.Hide();
+            hud.Rotation = 90;
+            Shot("side");
+            hud.Rotation = 0;
             hud.CloseUp = true;
             Shot("face");
             hud.OutfitDraft = Costume.Set(Costume.Set(0,1,1),3,2);
@@ -143,6 +159,24 @@ namespace Soul
             hud.EndGuide(false);
             Game.Pause(false);
             Shot("runner");
+            // Check the same articulated rig from the side, clear of the HUD.
+            var motor = Game.Player;
+            void PoseShot(string name, Vector3 velocity, double step, bool floor, bool low)
+            {
+                float rise = floor ? 0 : .48f;
+                motor.ApplyPose(new V(0,rise,0),new V(velocity.x,0,velocity.z),step,floor,low,true);
+                View.fieldOfView = 33;
+                Vector3 center = Vector3.up*(.92f+rise);
+                Vector3 eye = center + new Vector3(3.5f,.14f,1.24f);
+                View.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(center-eye));
+                runner.Pose(Game,clock,eye);
+                energy.Draw(Game,clock);
+                DrawPreview(System.IO.Path.Combine(path,name+".png"),false);
+            }
+            PoseShot("stride",Vector3.forward*9,1.15,true,false);
+            PoseShot("crouch",Vector3.forward*2,.6,true,true);
+            PoseShot("airborne",Vector3.forward*7,.6,false,false);
+            Game.Reset();
             Room.Race();
             Game.Keyboard.Press("W",Game.Bindings);
             for (int i=0;i<10;i++) Room.Update(.1);

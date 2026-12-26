@@ -7,7 +7,6 @@ namespace Soul
     sealed class Showcase
     {
         readonly Transform stage;
-        Trial mannequin;
         readonly Vector3 origin = new(0,0,-500);
 
         public Showcase(Parts p, Transform root)
@@ -35,6 +34,7 @@ namespace Soul
             stage.position = origin;
         }
 
+        internal Vector3 Origin => origin;
         public bool Active => stage.gameObject.activeSelf;
         public void Hide() => stage.gameObject.SetActive(false);
 
@@ -43,14 +43,12 @@ namespace Soul
             stage.gameObject.SetActive(true);
             bool face = hud.Dressing && hud.CloseUp;
             bool quiz = game.Profile.Code == 0 && !hud.Title;
-            float height = face ? .606f : hud.Dressing ? 2.52f : 2.4f;
+            float height = face ? .535f : hud.Dressing ? 2.52f : 2.4f;
             float distance = face ? 1.55f : 3.33f;
             float x = height*(quiz ? .46f : .422f);
             view.fieldOfView = Mathf.Atan(height*.5f/distance)*2*Mathf.Rad2Deg;
-            view.transform.SetPositionAndRotation(origin+new Vector3(x,face ? 1.574f : hud.Dressing ? .864f : .927f,distance),Quaternion.Euler(0,180,0));
-            mannequin ??= new Trial(game.Tune,new Controls(),code:2);
-            runner.Pose(mannequin,time,view.transform.position);
-            runner.Display(origin,hud.Dressing ? hud.Rotation : -16);
+            view.transform.SetPositionAndRotation(origin+new Vector3(x,face ? 1.596f : hud.Dressing ? .864f : .927f,distance),Quaternion.Euler(0,180,0));
+            runner.Display(origin,hud.Dressing ? hud.Rotation : -16,time);
         }
     }
 }

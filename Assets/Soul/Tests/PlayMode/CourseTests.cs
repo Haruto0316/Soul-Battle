@@ -242,6 +242,67 @@ namespace Soul.Tests
         }
 
         [Test]
+        public void RigKeepsBoneLengthsAndPlantsFeetAcrossPoses()
+        {
+            var parts = new Parts();
+            var parent = new GameObject("RigTest");
+            try
+            {
+                var runner = new Runner(parts,parent.transform);
+                var game = new Trial(course.Game.Tune,new Controls(),code:2);
+                var view = Vector3.back*4;
+                for (int body=0; body<2; body++)
+                {
+                    runner.Dress(body,Parts.Orange);
+                    var root = parent.transform.Find("Runner");
+                    var head = root.Find("Jacket/Portrait");
+                    var thigh = root.Find("Pelvis/Thigh");
+                    var knee = thigh.Find("Shin");
+                    var ankle = knee.Find("Boot");
+                    var shoulder = root.Find("Jacket/Arm");
+                    var elbow = shoulder.Find("Elbow");
+                    var wrist = elbow.Find("Wrist");
+                    void Length(Transform joint, float metres)
+                    {
+                        float actual = Vector3.Distance(joint.parent.position,joint.position);
+                        Assert.That(actual,Is.EqualTo(metres).Within(.0001f),joint.name);
+                    }
+                    runner.Display(Vector3.zero,0,0);
+                    Assert.That(ankle.GetComponent<Renderer>().bounds.min.y,Is.EqualTo(0).Within(.002f));
+                    Assert.That(head.position.y,Is.InRange(1.60f,1.68f));
+                    Assert.Less(wrist.position.y,thigh.position.y);
+                    runner.Hide();
+                    Assert.AreEqual(view,runner.HandOrigin(game.Powers,0,view));
+                    for (int pose=0;pose<4;pose++)
+                    for (int frame=0;frame<16;frame++)
+                    {
+                        bool low = pose==2, grounded = pose!=3;
+                        var velocity = pose==0 ? default(V) : new V(0,0,low ? 2 : 9);
+                        game.Player.ApplyPose(default(V),velocity,frame*Mathf.PI/8,grounded,low,pose==1);
+                        runner.Pose(game,frame*.02f,view);
+                        Length(knee,.432f);
+                        Length(ankle,.421f);
+                        Length(elbow,.316f);
+                        Length(wrist,.258f);
+                        Vector3 palm = runner.HandOrigin(game.Powers,0,view);
+                        Assert.That(Vector3.Distance(palm,wrist.position),Is.InRange(.11f,.12f));
+                        Assert.That(Vector3.Distance(palm,wrist.TransformPoint(new Vector3(0,-.114f,.016f))),Is.LessThan(.001f));
+                        Assert.Greater(knee.position.z,(thigh.position.z+ankle.position.z)*.5f-.01f);
+                        if (grounded) Assert.Greater(ankle.position.y,.088f);
+                        if (low) Assert.Less(head.position.y+.14f,Motor.Ducking);
+                        if (pose==1)
+                            Assert.Greater(Quaternion.Angle(elbow.localRotation,Quaternion.identity),60);
+                    }
+                }
+            }
+            finally
+            {
+                Object.Destroy(parent);
+                parts.Dispose();
+            }
+        }
+
+        [Test]
         public void EveryCostumeRoundTripsAndOnlyChangesAppearance()
         {
             var game = course.Game;

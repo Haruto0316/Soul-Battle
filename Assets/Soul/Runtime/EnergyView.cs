@@ -25,8 +25,13 @@ namespace Soul
         readonly AudioSource sound;
         readonly AudioClip[] tones = new AudioClip[7];
 
-        public EnergyView(Transform root, Camera view, AbilityBook book)
+        readonly Runner player;
+        readonly Runner[] guests;
+
+        public EnergyView(Transform root, Camera view, AbilityBook book, Runner player, Runner[] guests)
         {
+            this.player = player;
+            this.guests = guests;
             camera = view;
             var go = new GameObject("Soul energy");
             go.transform.SetParent(root, false);
@@ -171,7 +176,8 @@ namespace Soul
                 {
                     var t = local.Field[i];
                     if (t == null || t.Body.Out) continue;
-                    for (int h = 0; h < 2; h++) DrawHand(t, h, flashes[2*i+h], time, t == local);
+                    Runner rig = t==local ? player : guests[i];
+                    for (int h = 0; h < 2; h++) DrawHand(t, h, flashes[2*i+h], time, t == local,rig);
                 }
             }
             mesh.Clear();
@@ -180,7 +186,7 @@ namespace Soul
             mesh.SetTriangles(indices, 0);
         }
 
-        void DrawHand(Trial t, int index, Flash flash, float time, bool own)
+        void DrawHand(Trial t, int index, Flash flash, float time, bool own, Runner rig)
         {
             int side = 2*index - 1;
             var h = t.Powers.Hands[index];
@@ -188,6 +194,7 @@ namespace Soul
             Vector3 center = Point(m.Position) + Vector3.up*(float)m.Height*.54f;
             Vector3 right = Point(V.Right.Turn(m.Yaw)), look = Point(m.Sight);
             Vector3 origin = center + right*(side*.41f) + look*.38f + Vector3.up*.21f;
+            if (rig!=null) origin = rig.HandOrigin(t.Powers,index,origin);
             var wall = t.Powers.Find(index, Ability.Wall);
             if (wall != null && wall.Active) Barrier(h.Barrier, wall.Def.Color);
             var shield = t.Powers.Find(index, Ability.Shield);

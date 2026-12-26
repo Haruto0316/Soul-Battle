@@ -12,7 +12,9 @@ Unity 版は `Builds\Windows-x64\SoulCourse.exe` から起動します。ZIP で
 
 ![外見変更の全身プレビュー](docs/style.png)
 
-顔と髪型の組み合わせを [ショートとアクア](docs/face.png)、[ボブとメガネ](docs/glasses.png)、[ポニーテールの横顔](docs/portrait.png) で確認できます。保存済みの外見はそのまま使えます。
+顔と髪型の組み合わせを [ショートとアクア](docs/face.png)、[ボブとメガネ](docs/glasses.png)、[ポニーテールの横顔](docs/portrait.png) で確認できます。保存済みの外見はそのまま使えます。体型による当たり判定の差はありません。
+
+[ライトとアスリートの比較](docs/builds.png) ・ [全身の側面](docs/side.png) ・ [走行](docs/stride.png) ・ [しゃがみ](docs/crouch.png) ・ [ジャンプ](docs/airborne.png)
 
 1. [タイトル](docs/title.png)で「スタート」を押し、魂適性診断に答えます。画面の SOUL は開発中の仮称です。
 2. 初回は[チュートリアル](docs/training.png)が始まります。画面上の操作を順に試し、最後の 3 枚の説明を読んで「受講を完了してホームへ」を押します。中断はメニューキー（初期設定 Esc）です。受講中は練習用の能力を使い、終了時は元の装備に戻ります。受講の開始・終了でコースの走行をリセットします。
